@@ -11,6 +11,14 @@ import { freshProgress, loadProgress, resetProgress, saveProgress, type MissionS
 
 type Point = { x: number; y: number; id: string; label: string };
 
+const handbagArtifacts = [
+  { name: 'The First Spark', gift: 'Memory Thread — nearby story moments leave a brighter trail.' },
+  { name: 'The Peacock Feather', gift: 'Listening Wind — follow the sound and motion of the world around Sammy.' },
+  { name: 'The Heart of Flavor', gift: 'Comfort Charm — warm moments linger longer in Sammy’s journal.' },
+  { name: 'The Lucky Pin', gift: 'Lucky Light — important paths sparkle with a hopeful glow.' },
+  { name: 'The Moon Shard', gift: 'Full Recall — every recovered memory shines together.' }
+] as const;
+
 export class GameController {
   private state: MissionState = loadProgress() ?? freshProgress();
   private scene!: AdventureScene;
@@ -19,8 +27,10 @@ export class GameController {
   private modal = document.querySelector<HTMLDivElement>('#modal-root')!;
   private objective = document.querySelector<HTMLParagraphElement>('#objective')!;
   private interactButton = document.querySelector<HTMLButtonElement>('#interact-button')!;
+  private handbagButton = document.querySelector<HTMLButtonElement>('#handbag-button')!;
   constructor() {
     new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#201d3d', scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH, width: 390, height: 700 }, scene: [AdventureScene], render: { pixelArt: true, antialias: false } });
+    this.handbagButton.addEventListener('click', () => this.openHandbag());
     document.querySelector('#journal-button')?.addEventListener('click', () => this.openJournal());
     document.querySelector('#pause-button')?.addEventListener('click', () => this.togglePause());
     document.querySelector('#interact-button')?.addEventListener('click', () => this.scene.interact());
@@ -36,7 +46,13 @@ export class GameController {
   isStrictInteractionMode() { return this.strictInteractions; }
   setInteractionAvailable(available: boolean) { if (!this.strictInteractions) { this.interactButton.disabled = false; this.interactButton.classList.remove('unavailable'); return; } this.interactButton.disabled = !available; this.interactButton.classList.toggle('unavailable', !available); }
   advance(step: Step, change: Partial<MissionState> = {}) { this.state = { ...this.state, ...change, step }; saveProgress(this.state); this.refresh(); this.scene.transitionToWorld(); }
-  refresh() { this.objective.textContent = objectives[this.state.step]; }
+  refresh() {
+    this.objective.textContent = objectives[this.state.step];
+    const count = this.state.artifacts.length;
+    const badge = document.querySelector('#artifact-count');
+    if (badge) badge.textContent = `${count}/${handbagArtifacts.length}`;
+    this.handbagButton.setAttribute('aria-label', `Open handbag: ${count} of ${handbagArtifacts.length} memories recovered`);
+  }
   showMessage(title: string, text: string, next?: () => void) { this.modal.innerHTML = `<div class="modal"><article class="card"><h2>${title}</h2><p>${text}</p><button id="continue">Continue</button></article></div>`; this.modal.querySelector('#continue')?.addEventListener('click', () => { this.modal.innerHTML = ''; next?.(); }); }
   openTitle(resume = false) {
     const label = resume ? 'Resume adventure' : 'Begin adventure';
@@ -45,6 +61,16 @@ export class GameController {
     this.modal.querySelector('#restart')?.addEventListener('click', () => { resetProgress(); this.state = freshProgress(); saveProgress(this.state); this.refresh(); this.modal.innerHTML = ''; this.scene.drawWorld(); });
   }
   openJournal() { const entries = this.state.journalEntries.length ? this.state.journalEntries.map(e => `<div class="journal-entry"><b>${e.title}</b><br>${e.body}</div>`).join('') : '<p>Your handbag is still empty. The journey has just begun.</p>'; this.modal.innerHTML = `<div class="modal"><article class="card"><h2>Sammy’s Journal</h2>${entries}<button id="close">Close</button></article></div>`; this.modal.querySelector('#close')?.addEventListener('click', () => this.modal.innerHTML = ''); }
+  openHandbag() {
+    const recovered = new Set(this.state.artifacts);
+    const cards = handbagArtifacts.map(({ name, gift }, index) => {
+      const unlocked = recovered.has(name);
+      return `<div class="artifact-card${unlocked ? '' : ' locked'}"><b>${unlocked ? '✦ ' + name : '◇ Memory slot ' + (index + 1)}</b><span>${unlocked ? gift : 'A future memory will find its way here.'}</span></div>`;
+    }).join('');
+    const count = this.state.artifacts.length;
+    this.modal.innerHTML = `<div class="modal"><article class="card"><h2>Sammy’s Handbag</h2><p class="handbag-summary">${count ? `${count} of ${handbagArtifacts.length} memories are safe inside.` : 'A small white handbag, ready to hold a journey.'}</p><div class="artifact-grid">${cards}</div><button id="close">Close</button></article></div>`;
+    this.modal.querySelector('#close')?.addEventListener('click', () => this.modal.innerHTML = '');
+  }
   togglePause() { this.paused = !this.paused; if (this.paused) { this.scene.scene.pause(); this.showMessage('Paused', 'Your progress is saved automatically.', () => { this.paused = false; this.scene.scene.resume(); }); } }
 }
 
@@ -95,6 +121,11 @@ class AdventureScene extends Phaser.Scene {
   private drawSammy() {
     const shadow = this.add.graphics(); shadow.fillStyle(0x211526, .24).fillEllipse(0, 28, 42, 10); this.player.add(shadow);
     const portrait = this.add.image(0, -20, 'sammyAvatar').setDisplaySize(52, 94); this.player.add(portrait);
+    // A tiny, readable handbag gives collected memories a physical home in the world.
+    const handbag = this.add.graphics();
+    handbag.fillStyle(0xf4eee6).fillRoundedRect(13, 2, 18, 15, 3).lineStyle(2, 0xcdbcae).strokeRoundedRect(13, 2, 18, 15, 3);
+    handbag.lineStyle(2, 0xcdbcae).lineBetween(17, 5, 19, 0).lineBetween(19, 0, 25, 0).lineBetween(25, 0, 27, 5);
+    this.player.add(handbag);
     this.tweens.add({ targets: this.player, y: this.player.y - 2, duration: 820, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
   private drawPrince(x: number, y: number) {
@@ -160,12 +191,38 @@ class AdventureScene extends Phaser.Scene {
     this.tweens.add({ targets: this.finaleAditya, x: 222, duration: 1100, ease: 'Sine.easeOut' });
   }
   private glow(x: number, y: number, label: string, id: string) {
-    const circle = this.add.circle(x, y, 19, 0xffdf72, .18).setInteractive({ useHandCursor: true });
-    this.tweens.add({ targets: circle, scale: 1.55, alpha: .7, duration: 700, yoyo: true, repeat: -1 });
+    const recovered = this.controller.getState().artifacts.length;
+    const glowColor = recovered >= 4 ? 0xd8f7ff : recovered >= 2 ? 0xbde7ce : 0xffdf72;
+    const circle = this.add.circle(x, y, 19, glowColor, .18).setInteractive({ useHandCursor: true });
+    this.tweens.add({ targets: circle, scale: 1.55 + Math.min(recovered, 4) * .05, alpha: .7, duration: Math.max(430, 700 - recovered * 45), yoyo: true, repeat: -1 });
+    // The First Spark turns the handbag into a gentle navigation aid: later memories
+    // leave a small trail instead of relying solely on the objective text.
+    if (recovered) {
+      const startX = Phaser.Math.Clamp(this.player?.x ?? 76, 38, this.scale.width - 38);
+      for (let index = 1; index <= Math.min(3, recovered); index++) {
+        const progress = index / 4;
+        const trail = this.add.text(Phaser.Math.Linear(startX, x, progress), 497 - index * 7, '✦', { fontSize: `${8 + recovered}px`, color: recovered >= 4 ? '#dffaff' : '#ffe5a0' }).setOrigin(.5).setAlpha(.42 + index * .1);
+        this.tweens.add({ targets: trail, y: trail.y - 10, alpha: .1, scale: 1.25, duration: 760, delay: index * 130, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    }
     const caption = this.add.text(x, y + 28, `Tap: ${label}`, { fontSize: '10px', color: '#fff7bf' }).setOrigin(.5).setInteractive({ useHandCursor: true });
     this.target = { x, y: 510, id, label };
     circle.on('pointerdown', () => this.interact(true));
     caption.on('pointerdown', () => this.interact(true));
+  }
+  private collectMemoryStar(fromX: number, fromY: number, done: () => void) {
+    const destinationX = this.player.x + 21;
+    const destinationY = this.player.y + 8;
+    const star = this.add.text(fromX, fromY, '✦', { fontSize: '29px', color: '#fff2a6', stroke: '#d58d57', strokeThickness: 2 }).setOrigin(.5).setDepth(20);
+    this.tweens.add({ targets: star, x: destinationX, y: destinationY, scale: .34, angle: 360, duration: 720, ease: 'Cubic.easeIn', onComplete: () => {
+      star.destroy();
+      const flash = this.add.circle(destinationX, destinationY, 7, 0xffe98b, .9).setDepth(20);
+      const sparkles = [-13, -5, 6, 14].map(offset => this.add.text(destinationX, destinationY, '✦', { fontSize: '12px', color: '#fff6c6' }).setOrigin(.5).setDepth(20));
+      this.tweens.add({ targets: flash, scale: 2.3, alpha: 0, duration: 300, ease: 'Sine.easeOut', onComplete: () => flash.destroy() });
+      this.tweens.add({ targets: sparkles, x: (_: unknown, index: number) => destinationX + [-13, -5, 6, 14][index], y: (_: unknown, index: number) => destinationY - 19 - (index % 2) * 7, alpha: 0, scale: 1.3, duration: 410, ease: 'Sine.easeOut', onComplete: () => sparkles.forEach(sparkle => sparkle.destroy()) });
+      // Let the handbag's new glow land emotionally before the next scene fades in.
+      this.time.delayedCall(2000, done);
+    } });
   }
   private drawBedroom(step: Step) {
     this.base('Sammy’s Bedroom', 0x5e486e);
@@ -391,7 +448,7 @@ class AdventureScene extends Phaser.Scene {
     if (!m2 && !m3 && !m4) { this.drawRestaurant('spark', false); this.add.rectangle(this.scale.width / 2, 297, 256, 184, 0x31223d, .88).setOrigin(.5).setStrokeStyle(2, 0xf1ca7d); this.add.text(this.scale.width / 2, 237, 'Mission 1 Complete', { fontFamily: 'Playfair Display', fontSize: '24px', color: '#fff0bd' }).setOrigin(.5); this.add.text(this.scale.width / 2, 286, 'The First Spark rests safely\nin Sammy’s handbag.', { align: 'center', fontFamily: 'Playfair Display', fontSize: '18px', color: '#fff8d8', lineSpacing: 7 }).setOrigin(.5); this.add.text(this.scale.width / 2, 342, 'Next: the Bird Sanctuary\nnear the Yamuna bank', { align: 'center', fontSize: '12px', color: '#f9daa0', lineSpacing: 5 }).setOrigin(.5); this.glow(this.scale.width / 2, 500, 'begin Mission 2', 'mission2'); return; }
     this.base(m4 ? 'Mission 4 Complete' : m3 ? 'Mission 3 Complete' : 'Mission 2 Complete', m4 ? 0x24365e : m3 ? 0x5d3558 : 0x70405a); this.add.circle(280, 145, 43, 0xfff2b4); const item = m4 ? 'Lucky Pin' : m3 ? 'photograph' : 'Peacock Feather'; this.add.text(this.scale.width / 2, 255, `The ${item} rests safely\nin Sammy’s handbag.`, { align: 'center', fontFamily: 'Playfair Display', fontSize: '22px', color: '#fff8d8', lineSpacing: 8 }).setOrigin(.5); const next = m4 ? 'Machardutam Park' : m3 ? 'The bowling alley' : 'Pind Baluchi'; this.add.text(this.scale.width / 2, 345, `Next destination:\n${next}`, { align: 'center', fontSize: '13px', color: '#f9daa0', lineSpacing: 7 }).setOrigin(.5); this.glow(this.scale.width / 2, 500, m4 ? 'begin Mission 5' : m3 ? 'begin Mission 4' : 'begin Mission 3', m4 ? 'mission5' : m3 ? 'mission4' : 'mission3'); }
   private inInteractionRange() { return Boolean(this.target && Math.abs(this.player.x - this.target.x) <= this.interactionRange); }
-  interact(direct = false) { const t = this.target; const inRange = this.inInteractionRange(); if (!t || (this.controller.isStrictInteractionMode() ? !inRange : (!direct && !inRange))) return; const s = this.controller.getState(); const act = (next: Step, change: Partial<MissionState> = {}, after?: () => void) => { const copy = interactions[t.id]; this.controller.showMessage(copy?.label ?? 'A familiar feeling', copy?.text ?? '', () => { this.controller.advance(next, change); after?.(); }); };
+  interact(direct = false) { const t = this.target; const inRange = this.inInteractionRange(); if (!t || (this.controller.isStrictInteractionMode() ? !inRange : (!direct && !inRange))) return; const s = this.controller.getState(); const act = (next: Step, change: Partial<MissionState> = {}, after?: () => void, collectMemory = false) => { const copy = interactions[t.id]; this.controller.showMessage(copy?.label ?? 'A familiar feeling', copy?.text ?? '', () => { const advance = () => { this.controller.advance(next, change); after?.(); }; if (collectMemory) this.collectMemoryStar(t.x, Math.max(130, t.y - 72), advance); else advance(); }); };
     switch (t.id) {
       case 'handbag': act('bag-picked', { hasHandbag: true }); break;
       case 'phone': act('cab-booked'); break;
@@ -399,26 +456,26 @@ class AdventureScene extends Phaser.Scene {
       case 'door': if (this.taxiRideSound) this.tweens.add({ targets: this.taxiRideSound, volume: 0, duration: 350, onComplete: () => this.stopTaxiRideSound() }); act('menu-opened'); break;
       case 'menu': act('soup-ordered', { soupStatus: 'ordered' }); break;
       case 'soup': act('soup-finished', { soupStatus: 'finished' }); break;
-      case 'spark': act('spark-collected', { artifacts: ['The First Spark'], journalEntries: [{ title: 'The First Spark', body: 'At Masaldani, a golden spark restored a hazy memory of someone special—and birds by a river.' }] }, () => this.controller.showMessage('The First Spark', 'Sammy opens her white handbag. The golden spark settles inside, glowing softly.')); break;
+      case 'spark': act('spark-collected', { artifacts: ['The First Spark'], journalEntries: [{ title: 'The First Spark', body: 'At Masaldani, a golden spark restored a hazy memory of someone special—and birds by a river.' }] }, () => this.controller.showMessage('The First Spark', 'Sammy opens her white handbag. The golden spark settles inside, glowing softly.'), true); break;
       case 'memory': this.controller.showMessage('A guiding memory', '“A cool breeze… a familiar feeling… and birds beside a river.”\n\nThe next clue points to the Bird Sanctuary near the Yamuna bank.', () => this.controller.advance('memory-complete')); break;
       case 'mission2': this.controller.showMessage('Mission 2 — The Peacock Feather', 'Sammy follows the riverside path as the sunset turns the Yamuna gold.', () => this.controller.advance('sanctuary', { missionId: 'mission-2' })); break;
       case 'birds': act('followed-birds'); break;
-      case 'feather': act('feather-collected', { artifacts: [...s.artifacts, 'The Peacock Feather'], journalEntries: [...s.journalEntries, { title: 'The Peacock Feather', body: 'At the Yamuna bird sanctuary, a peacock feather recalled birds, sunset, and a cherished shared moment.' }] }, () => this.controller.showMessage('The Peacock Feather', 'The feather settles beside the First Spark. Sammy’s handbag glows with a new warmth.')); break;
+      case 'feather': act('feather-collected', { artifacts: [...s.artifacts, 'The Peacock Feather'], journalEntries: [...s.journalEntries, { title: 'The Peacock Feather', body: 'At the Yamuna bird sanctuary, a peacock feather recalled birds, sunset, and a cherished shared moment.' }] }, () => this.controller.showMessage('The Peacock Feather', 'The feather settles beside the First Spark. Sammy’s handbag glows with a new warmth.'), true); break;
       case 'sanctuary-memory': this.controller.showMessage('A clearer memory', '“I wasn’t alone. We watched the sunset together.”\n\nA feeling of laughter and comfort points her toward Pind Baluchi.', () => this.controller.advance('mission-2-complete')); break;
       case 'mission3': this.controller.showMessage('Mission 3 — The Heart of Flavor', 'Sammy follows the warmth of the memory to Pind Baluchi.', () => this.controller.advance('pind-arrival', { missionId: 'mission-3' })); break;
       case 'pindDoor': act('pind-table'); break;
       case 'chaas': act('chaas-finished', { soupStatus: 'finished' }); break;
-      case 'photo': act('photo-collected', { artifacts: [...s.artifacts, 'The Heart of Flavor'], journalEntries: [...s.journalEntries, { title: 'The Heart of Flavor', body: 'At Pind Baluchi, a photograph brought back a playful meal and shared laughter.' }] }, () => this.controller.showMessage('A treasured photograph', 'Sammy slips the little photograph into her handbag. It glows next to the other memories.')); break;
+      case 'photo': act('photo-collected', { artifacts: [...s.artifacts, 'The Heart of Flavor'], journalEntries: [...s.journalEntries, { title: 'The Heart of Flavor', body: 'At Pind Baluchi, a photograph brought back a playful meal and shared laughter.' }] }, () => this.controller.showMessage('A treasured photograph', 'Sammy slips the little photograph into her handbag. It glows next to the other memories.'), true); break;
       case 'pind-memory': this.controller.showMessage('A playful clue', '“I remember laughing so much… and rolling a ball down a shining lane.”\n\nThe next memory is waiting at the bowling alley.', () => this.controller.advance('mission-3-complete')); break;
       case 'mission4': this.controller.showMessage('Mission 4 — The Lucky Pin', 'Sammy follows the sound of laughter and falling pins to a bright bowling alley.', () => this.controller.advance('bowling-arrival', { missionId: 'mission-4', bowlingPins: 0 })); break;
       case 'bowlingDoor': act('bowling-roll-1'); break;
       case 'roll': this.playStrike(); break;
-      case 'luckyPin': act('bowling-memory', { artifacts: [...s.artifacts, 'The Lucky Pin'], journalEntries: [...s.journalEntries, { title: 'The Lucky Pin', body: 'At the bowling alley, one glowing pin brought back laughter and a moonlit memory.' }] }, () => this.controller.showMessage('The Lucky Pin', 'The final pin shines as Sammy places it gently into her handbag.')); break;
+      case 'luckyPin': act('bowling-memory', { artifacts: [...s.artifacts, 'The Lucky Pin'], journalEntries: [...s.journalEntries, { title: 'The Lucky Pin', body: 'At the bowling alley, one glowing pin brought back laughter and a moonlit memory.' }] }, () => this.controller.showMessage('The Lucky Pin', 'The final pin shines as Sammy places it gently into her handbag.'), true); break;
       case 'bowling-memory': this.controller.showMessage('A moonlit clue', '“I know who I am looking for. I only need to remember where.”\n\nMoonlight guides her toward Machardutam Park.', () => this.controller.advance('mission-4-complete')); break;
       case 'mission5': this.controller.showMessage('Mission 5 — The Moon Shard', 'Sammy follows the moon to Machardutam Park, where the final memory is waiting.', () => this.controller.advance('park-arrival', { missionId: 'mission-5' })); break;
       case 'parkPath': act('mosquitoes-cleared'); break;
       case 'mosquitoes': this.shooMosquitoes(); break;
-      case 'moon': act('moon-found', { artifacts: [...s.artifacts, 'The Moon Shard'], journalEntries: [...s.journalEntries, { title: 'The Moon Shard', body: 'Under the moon at Machardutam Park, Sammy remembered exactly whom she had been searching for.' }] }, () => this.controller.showMessage('The Moon Shard', 'Moonlight gathers softly in Sammy’s handbag. Every memory now shines together.')); break;
+      case 'moon': act('moon-found', { artifacts: [...s.artifacts, 'The Moon Shard'], journalEntries: [...s.journalEntries, { title: 'The Moon Shard', body: 'Under the moon at Machardutam Park, Sammy remembered exactly whom she had been searching for.' }] }, () => this.controller.showMessage('The Moon Shard', 'Moonlight gathers softly in Sammy’s handbag. Every memory now shines together.'), true); break;
       case 'final-memory': this.controller.showMessage('The final clue', 'The moonlit trail leads onward—toward a quiet castle garden.', () => this.controller.advance('castle-garden')); break;
       case 'castle': this.controller.showMessage('Found you', 'Sammy recognizes him. He reaches out his hand, and she takes it.', () => this.controller.advance('adventure-complete')); break;
     }

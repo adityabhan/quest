@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import sammyAvatarUrl from '../assets/sammy-smile.jpg';
+import sammySpriteSheetUrl from '../assets/sammy-fullbody-spritesheet.png';
 import adityaAvatarUrl from '../assets/aditya.jpg';
 import pindLogoUrl from '../assets/pind-balluchi.png';
 import mosquitoSoundUrl from '../assets/Mosquito Sound Effect.mp3';
@@ -33,12 +33,15 @@ export class GameController {
     this.handbagButton.addEventListener('click', () => this.openHandbag());
     document.querySelector('#journal-button')?.addEventListener('click', () => this.openJournal());
     document.querySelector('#pause-button')?.addEventListener('click', () => this.togglePause());
-    document.querySelector('#interact-button')?.addEventListener('click', () => this.scene.interact());
+    document.querySelector('#interact-button')?.addEventListener('click', () => { this.scene.setMove(0); this.scene.interact(); });
+    document.querySelector('#jump-button')?.addEventListener('click', () => this.scene.jump());
     for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-move]'))) {
       const direction = button.dataset.move === 'left' ? -1 : 1;
       button.addEventListener('pointerdown', () => this.scene.setMove(direction));
       button.addEventListener('pointerup', () => this.scene.setMove(0));
       button.addEventListener('pointerleave', () => this.scene.setMove(0));
+      button.addEventListener('pointercancel', () => this.scene.setMove(0));
+      button.addEventListener('lostpointercapture', () => this.scene.setMove(0));
     }
   }
   attach(scene: AdventureScene) { this.scene = scene; this.refresh(); if (!loadProgress()) this.openTitle(); else this.openTitle(true); }
@@ -89,16 +92,27 @@ export class GameController {
 
 class AdventureScene extends Phaser.Scene {
   private readonly interactionRange = 50;
-  private controller!: GameController; private player!: Phaser.GameObjects.Container; private target?: Point; private move = 0; private transitioning = false; private finaleAditya?: Phaser.GameObjects.Container; private cursors!: Phaser.Types.Input.Keyboard.CursorKeys; private keys!: { A: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key; E: Phaser.Input.Keyboard.Key; ENTER: Phaser.Input.Keyboard.Key }; private bowlingPins: Phaser.GameObjects.Container[] = []; private bowlingBall?: Phaser.GameObjects.Arc; private bowlingAimMarker?: Phaser.GameObjects.Rectangle; private bowlingAiming = false; private bowlingAimReadyAt = 0; private rolling = false; private taxiRideSound?: Phaser.Sound.BaseSound; private mosquitoBuzz?: Phaser.Sound.BaseSound; private birdsAmbience?: Phaser.Sound.BaseSound; private finaleSong?: Phaser.Sound.BaseSound; private finaleSongStarted = false; private dedicationShown = false; private mosquitoSwarm: Phaser.GameObjects.Text[] = [];
+  private controller!: GameController; private player!: Phaser.GameObjects.Container; private target?: Point; private move = 0; private transitioning = false; private finaleAditya?: Phaser.GameObjects.Container; private cursors!: Phaser.Types.Input.Keyboard.CursorKeys; private keys!: { A: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key; E: Phaser.Input.Keyboard.Key; ENTER: Phaser.Input.Keyboard.Key; SPACE: Phaser.Input.Keyboard.Key }; private bowlingPins: Phaser.GameObjects.Container[] = []; private bowlingBall?: Phaser.GameObjects.Arc; private bowlingAimMarker?: Phaser.GameObjects.Rectangle; private bowlingAiming = false; private bowlingAimReadyAt = 0; private rolling = false; private taxiRideSound?: Phaser.Sound.BaseSound; private mosquitoBuzz?: Phaser.Sound.BaseSound; private birdsAmbience?: Phaser.Sound.BaseSound; private finaleSong?: Phaser.Sound.BaseSound; private finaleSongStarted = false; private dedicationShown = false; private mosquitoSwarm: Phaser.GameObjects.Text[] = [];
+  private platformerActive = false; private verticalVelocity = 0; private platformTops: Array<{ left: number; right: number; top: number }> = []; private platformStars: Phaser.GameObjects.Text[] = []; private checkpointX = 72; private checkpointY = 470;
+  private facing = 1; private walkParts?: { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Graphics };
+  private landingAudioContext?: AudioContext; private lastLandingSoundAt = 0;
   constructor() { super('adventure'); }
-  preload() { this.load.image('sammyAvatarSource', sammyAvatarUrl); this.load.image('adityaAvatar', adityaAvatarUrl); this.load.image('pindLogo', pindLogoUrl); this.load.audio('mosquitoBuzz', mosquitoSoundUrl); this.load.audio('birdsAmbience', birdsSoundUrl); this.load.audio('finaleSong', finaleSongUrl); this.load.audio('taxiSound', taxiSoundUrl); }
+  preload() { this.load.spritesheet('sammyFullBody', sammySpriteSheetUrl, { frameWidth: 362, frameHeight: 724 }); this.load.image('adityaAvatar', adityaAvatarUrl); this.load.image('pindLogo', pindLogoUrl); this.load.audio('mosquitoBuzz', mosquitoSoundUrl); this.load.audio('birdsAmbience', birdsSoundUrl); this.load.audio('finaleSong', finaleSongUrl); this.load.audio('taxiSound', taxiSoundUrl); }
   create() {
     this.controller = (window as unknown as { controller?: GameController }).controller!;
     if (!this.controller) { const controller = new GameController(); (window as unknown as { controller: GameController }).controller = controller; this.controller = controller; }
-    this.cursors = this.input.keyboard!.createCursorKeys(); this.keys = this.input.keyboard!.addKeys('A,D,E,ENTER') as typeof this.keys; this.makeSammySprite(); this.game.canvas.addEventListener('contextmenu', event => event.preventDefault()); this.game.canvas.addEventListener('selectstart', event => event.preventDefault());
+    this.cursors = this.input.keyboard!.createCursorKeys(); this.keys = this.input.keyboard!.addKeys('A,D,E,ENTER,SPACE') as typeof this.keys;
+    if (!this.anims.exists('sammy-idle')) {
+      this.anims.create({ key: 'sammy-idle', frames: [{ key: 'sammyFullBody', frame: 0 }], frameRate: 1, repeat: -1 });
+      this.anims.create({ key: 'sammy-idle-left', frames: [{ key: 'sammyFullBody', frame: 5 }], frameRate: 1, repeat: -1 });
+      this.anims.create({ key: 'sammy-walk', frames: this.anims.generateFrameNumbers('sammyFullBody', { frames: [1, 2, 3, 2] }), frameRate: 9, repeat: -1 });
+      this.anims.create({ key: 'sammy-jump', frames: [{ key: 'sammyFullBody', frame: 4 }], frameRate: 1, repeat: -1 });
+    }
+    this.game.canvas.addEventListener('contextmenu', event => event.preventDefault()); this.game.canvas.addEventListener('selectstart', event => event.preventDefault());
     this.player = this.add.container(76, 510); this.drawSammy(); this.input.on('pointerdown', () => this.interact()); this.controller.attach(this);
   }
   setMove(direction: number) { this.move = direction; }
+  jump() { if (this.platformerActive && this.verticalVelocity === 0) this.verticalVelocity = -10.2; }
   transitionToWorld() {
     if (this.transitioning) return;
     this.transitioning = true;
@@ -112,34 +126,57 @@ class AdventureScene extends Phaser.Scene {
       camera.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE, () => { this.transitioning = false; });
     });
   }
-  update() { const keyboardMove = (this.cursors.left.isDown || this.keys.A.isDown) ? -1 : (this.cursors.right.isDown || this.keys.D.isDown) ? 1 : 0; const isEnding = this.controller.getState().step === 'adventure-complete'; const direction = isEnding ? 0 : keyboardMove || this.move; this.player.x = Phaser.Math.Clamp(this.player.x + direction * 2.3, 40, this.scale.width - 40); this.player.setScale(direction < 0 ? -1.04 : 1.04, 1.04); if (isEnding && this.finaleSongStarted && this.finaleSong && !this.finaleSong.isPlaying) this.showFinalDedication(); this.controller.setInteractionAvailable(this.inInteractionRange()); if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.ENTER) || Phaser.Input.Keyboard.JustDown(this.cursors.up)) this.interact(); }
-  private makeSammySprite() {
-    if (this.textures.exists('sammyAvatar')) return;
-    const source = this.textures.get('sammyAvatarSource').getSourceImage() as CanvasImageSource & { width: number; height: number };
-    const canvas = document.createElement('canvas'); canvas.width = source.width; canvas.height = source.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true })!; context.drawImage(source, 0, 0);
-    const image = context.getImageData(0, 0, canvas.width, canvas.height); const { data } = image;
-    const seen = new Uint8Array(canvas.width * canvas.height); const queue: number[] = [];
-    const enqueue = (x: number, y: number) => { const p = y * canvas.width + x; const i = p * 4; if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height && !seen[p] && data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245) { seen[p] = 1; queue.push(p); } };
-    for (let x = 0; x < canvas.width; x++) { enqueue(x, 0); enqueue(x, canvas.height - 1); }
-    for (let y = 0; y < canvas.height; y++) { enqueue(0, y); enqueue(canvas.width - 1, y); }
-    for (let cursor = 0; cursor < queue.length; cursor++) { const p = queue[cursor]; const x = p % canvas.width; const y = Math.floor(p / canvas.width); data[p * 4 + 3] = 0; enqueue(x + 1, y); enqueue(x - 1, y); enqueue(x, y + 1); enqueue(x, y - 1); }
-    context.putImageData(image, 0, 0);
-    let left = canvas.width, top = canvas.height, right = 0, bottom = 0;
-    for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) if (data[(y * canvas.width + x) * 4 + 3]) { left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y); }
-    const padding = 8; left = Math.max(0, left - padding); top = Math.max(0, top - padding); right = Math.min(canvas.width - 1, right + padding); bottom = Math.min(canvas.height - 1, bottom + padding);
-    const sprite = this.textures.createCanvas('sammyAvatar', right - left + 1, bottom - top + 1); if (!sprite) return;
-    sprite.context.drawImage(canvas, left, top, right - left + 1, bottom - top + 1, 0, 0, sprite.width, sprite.height); sprite.refresh();
+  update(_time: number, delta: number) {
+    const keyboardMove = (this.cursors.left.isDown || this.keys.A.isDown) ? -1 : (this.cursors.right.isDown || this.keys.D.isDown) ? 1 : 0;
+    const isEnding = this.controller.getState().step === 'adventure-complete'; const direction = isEnding ? 0 : keyboardMove || this.move;
+    if (this.platformerActive) {
+      this.player.x = Phaser.Math.Clamp(this.player.x + direction * 3.25, 34, 920);
+      if (Phaser.Input.Keyboard.JustDown(this.cursors.up) || Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.jump();
+      const previousBottom = this.player.y + 30;
+      const airborneBeforeLandingCheck = this.verticalVelocity !== 0;
+      this.verticalVelocity = Math.min(this.verticalVelocity + .54, 12);
+      this.player.y += this.verticalVelocity;
+      const nextBottom = this.player.y + 30;
+      if (this.verticalVelocity >= 0) {
+        const landing = this.platformTops.find(platform => this.player.x >= platform.left && this.player.x <= platform.right && previousBottom <= platform.top && nextBottom >= platform.top);
+        if (landing) { this.player.y = landing.top - 30; this.verticalVelocity = 0; if (airborneBeforeLandingCheck) this.playLandingSound(); }
+      }
+      if (this.player.x > 548 && this.checkpointX < 548) { this.checkpointX = 560; this.checkpointY = 390; }
+      if (this.player.y > 735) { this.player.setPosition(this.checkpointX, this.checkpointY); this.verticalVelocity = 0; }
+      for (const star of [...this.platformStars]) if (star.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, star.x, star.y) < 40) {
+        this.platformStars = this.platformStars.filter(item => item !== star); this.tweens.add({ targets: star, y: star.y - 25, alpha: 0, scale: 1.8, duration: 260, onComplete: () => star.destroy() });
+      }
+    } else this.player.x = Phaser.Math.Clamp(this.player.x + direction * 2.3, 40, this.scale.width - 40);
+    if (direction) this.facing = direction;
+    this.player.setScale(1.04, 1.04);
+    this.updateWalkPose(direction !== 0 && (!this.platformerActive || this.verticalVelocity === 0), this.platformerActive && this.verticalVelocity !== 0);
+    if (isEnding && this.finaleSongStarted && this.finaleSong && !this.finaleSong.isPlaying) this.showFinalDedication(); this.controller.setInteractionAvailable(this.inInteractionRange()); if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.interact();
   }
   private drawSammy() {
     const shadow = this.add.graphics(); shadow.fillStyle(0x211526, .24).fillEllipse(0, 28, 42, 10); this.player.add(shadow);
-    const portrait = this.add.image(0, -20, 'sammyAvatar').setDisplaySize(52, 94); this.player.add(portrait);
-    // A tiny, readable handbag gives collected memories a physical home in the world.
-    const handbag = this.add.graphics();
-    handbag.fillStyle(0xf4eee6).fillRoundedRect(13, 2, 18, 15, 3).lineStyle(2, 0xcdbcae).strokeRoundedRect(13, 2, 18, 15, 3);
-    handbag.lineStyle(2, 0xcdbcae).lineBetween(17, 5, 19, 0).lineBetween(19, 0, 25, 0).lineBetween(25, 0, 27, 5);
-    this.player.add(handbag);
-    this.tweens.add({ targets: this.player, y: this.player.y - 2, duration: 820, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const sprite = this.add.sprite(0, 29, 'sammyFullBody', 0).setOrigin(.5, 1).setDisplaySize(57, 114).play('sammy-idle');
+    this.player.add(sprite);
+    this.walkParts = { sprite, shadow };
+    if (!this.platformerActive) this.tweens.add({ targets: this.player, y: this.player.y - 2, duration: 820, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+  private updateWalkPose(walking: boolean, jumping: boolean) {
+    const parts = this.walkParts; if (!parts) return;
+    const animation = jumping ? 'sammy-jump' : walking ? 'sammy-walk' : this.facing < 0 ? 'sammy-idle-left' : 'sammy-idle';
+    if (parts.sprite.anims.currentAnim?.key !== animation) parts.sprite.play(animation);
+    parts.sprite.setFlipX(this.facing < 0 && animation !== 'sammy-idle-left');
+    parts.shadow.setScale(jumping ? .82 : 1, jumping ? .72 : 1);
+  }
+  private playLandingSound() {
+    if (this.time.now - this.lastLandingSoundAt < 90 || !window.AudioContext) return;
+    this.lastLandingSoundAt = this.time.now;
+    const context = this.landingAudioContext ??= new window.AudioContext();
+    if (context.state === 'suspended') void context.resume();
+    const oscillator = context.createOscillator(); const gain = context.createGain(); const now = context.currentTime;
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(145 + Math.random() * 18, now);
+    oscillator.frequency.exponentialRampToValueAtTime(68, now + .105);
+    gain.gain.setValueAtTime(.105, now); gain.gain.exponentialRampToValueAtTime(.001, now + .125);
+    oscillator.connect(gain).connect(context.destination); oscillator.start(now); oscillator.stop(now + .13);
   }
   private drawPrince(x: number, y: number) {
     const npc = this.add.container(x, y); const g = this.add.graphics();
@@ -158,18 +195,21 @@ class AdventureScene extends Phaser.Scene {
   private drawAdityaAvatar(x: number, y: number) {
     const avatar = this.add.container(x, y);
     const shadow = this.add.graphics(); shadow.fillStyle(0x11162b, .28).fillEllipse(0, 28, 44, 10); avatar.add(shadow);
-    const portrait = this.add.image(-10, -10, 'adityaAvatar').setDisplaySize(150, 120);
+    // Keep the full-body source square rather than stretching it wide, then align
+    // his shoes to Sammy's baseline with a subtle, natural height difference.
+    const portrait = this.add.image(0, 46, 'adityaAvatar').setOrigin(.5, 1).setDisplaySize(128, 128);
     avatar.add(portrait);
     this.tweens.add({ targets: avatar, y: y - 2, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     return avatar;
   }
-  drawWorld() { const s = this.controller.getState(); const savedPlayerX = Math.min(this.player?.x ?? 76, this.scale.width - 40); const playerX = s.step === 'adventure-complete' ? 160 : savedPlayerX; this.stopMosquitoBuzz(); this.stopBirdsong(); if (s.step !== 'restaurant') this.stopTaxiRideSound(); if (s.step !== 'adventure-complete') { this.stopFinaleSong(); this.dedicationShown = false; document.querySelector('#final-dedication')?.remove(); } this.mosquitoSwarm = []; this.children.removeAll(); this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x2a234d).setOrigin(0); const step = s.step;
+  drawWorld() { const s = this.controller.getState(); this.platformerActive = s.missionId === 'mission-1' && (s.step === 'bedroom' || s.step === 'bag-picked'); const savedPlayerX = Math.min(this.player?.x ?? 76, this.scale.width - 40); const playerX = this.platformerActive ? (s.step === 'bedroom' ? 72 : 640) : s.step === 'adventure-complete' ? 160 : savedPlayerX; this.stopMosquitoBuzz(); this.stopBirdsong(); if (s.step !== 'restaurant') this.stopTaxiRideSound(); if (s.step !== 'adventure-complete') { this.stopFinaleSong(); this.dedicationShown = false; document.querySelector('#final-dedication')?.remove(); } this.mosquitoSwarm = []; this.platformTops = []; this.platformStars = []; this.checkpointX = 72; this.checkpointY = 470; this.children.removeAll(); this.cameras.main.stopFollow(); this.cameras.main.setScroll(0, 0); this.cameras.main.setBounds(0, 0, this.scale.width, this.scale.height); this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x2a234d).setOrigin(0); const step = s.step;
     if (s.missionId === 'mission-5') { if (step === 'park-arrival') this.drawPark('mosquitoes'); else if (step === 'mosquitoes-cleared') this.drawPark('moon'); else if (step === 'moon-found') this.drawFinalMemory(); else if (step === 'castle-garden') this.drawCastle(); else if (step === 'adventure-complete') this.drawEnd(); else this.drawPark('mosquitoes'); }
     else if (s.missionId === 'mission-4') { if (step === 'bowling-arrival') this.drawBowling('door'); else if (step === 'bowling-roll-1' || step === 'bowling-roll-2') this.drawBowling('roll'); else if (step === 'pin-collected') this.drawBowling('pin'); else if (step === 'bowling-memory') this.drawBowlingMemory(); else this.drawFinal(); }
     else if (s.missionId === 'mission-3') { if (step === 'pind-arrival') this.drawPind('door'); else if (step === 'pind-table') this.drawPind('chaas'); else if (step === 'chaas-finished') this.drawPind('photo'); else if (step === 'photo-collected') this.drawPindMemory(); else this.drawFinal(); }
     else if (s.missionId === 'mission-2') { if (step === 'sanctuary') this.drawSanctuary('birds'); else if (step === 'followed-birds') this.drawSanctuary('feather'); else if (step === 'feather-collected') this.drawSanctuaryMemory(); else this.drawFinal(); }
     else if (['bedroom', 'bag-picked'].includes(step)) this.drawBedroom(step); else if (step === 'cab-booked') this.drawCabRide(); else if (step === 'restaurant') this.drawRestaurant('door'); else if (step === 'menu-opened') this.drawRestaurant('menu'); else if (step === 'soup-ordered') this.drawRestaurant('soup'); else if (step === 'soup-finished') this.drawRestaurant('spark'); else if (step === 'spark-collected') this.drawMemory(); else this.drawFinal();
-    this.player = this.add.container(playerX, 510); this.drawSammy(); if (step === 'adventure-complete') { this.startFinaleSong(); this.playFinaleArrival(); } this.controller.setInteractionAvailable(this.inInteractionRange());
+    const playerY = this.platformerActive ? (step === 'bag-picked' ? 402 : 470) : 510;
+    this.player = this.add.container(playerX, playerY); this.verticalVelocity = 0; this.drawSammy(); if (this.platformerActive) { this.cameras.main.setBounds(0, 0, 960, this.scale.height); this.cameras.main.startFollow(this.player, true, .12, .12, 80, 0); } if (step === 'adventure-complete') { this.startFinaleSong(); this.playFinaleArrival(); } this.controller.setInteractionAvailable(this.inInteractionRange());
   }
   private base(title: string, sky: number) { this.add.rectangle(0, 0, this.scale.width, this.scale.height, sky).setOrigin(0); this.add.text(20, 65, title, { fontFamily: 'Playfair Display', fontSize: '21px', color: '#fff2cc' }); this.add.rectangle(0, 545, this.scale.width, 155, 0x402e48).setOrigin(0); }
   private addDriftingClouds(y: number, color = 0xf8fbf1) {
@@ -219,7 +259,7 @@ class AdventureScene extends Phaser.Scene {
       }
     }
     const caption = this.add.text(x, y + 28, `Tap: ${label}`, { fontSize: '10px', color: '#fff7bf' }).setOrigin(.5).setInteractive({ useHandCursor: true });
-    this.target = { x, y: 510, id, label };
+    this.target = { x, y, id, label };
     circle.on('pointerdown', () => this.interact(true));
     caption.on('pointerdown', () => this.interact(true));
   }
@@ -239,6 +279,11 @@ class AdventureScene extends Phaser.Scene {
   }
   private drawBedroom(step: Step) {
     this.base('Sammy’s Bedroom', 0x5e486e);
+    // Mission 1 is now a compact platforming tutorial: Sammy crosses her room,
+    // then a moonlit balcony, to collect her handbag and reach her phone.
+    this.add.rectangle(390, 105, 570, 440, 0x755874).setOrigin(0);
+    this.add.rectangle(390, 120, 570, 5, 0xf1ceaa).setOrigin(0);
+    this.add.rectangle(390, 510, 570, 35, 0x805a49).setOrigin(0);
     // Warm wallpaper, picture rail, and timber floor establish a distinct, cozy first scene.
     this.add.rectangle(0, 105, this.scale.width, 440, 0x9a7293).setOrigin(0);
     this.add.rectangle(0, 120, this.scale.width, 5, 0xf1ceaa).setOrigin(0);
@@ -275,8 +320,31 @@ class AdventureScene extends Phaser.Scene {
     this.add.rectangle(304, 394, 32, 60, 0x7c4e49).setOrigin(0); this.add.circle(320, 374, 17, 0xf7dca0).setAlpha(.8); this.add.rectangle(314, 382, 12, 17, 0xf2c986).setOrigin(0);
     this.add.rectangle(65, 268, 40, 25, 0x5b3d52).setOrigin(0); this.add.text(72, 271, '✿', { fontSize: '20px', color: '#e7b5d2' });
 
-    if (step === 'bedroom') { this.add.rectangle(108, 475, 33, 26, 0xfff8eb).setOrigin(0).setStrokeStyle(2, 0xc8b9b2); this.add.arc(124, 476, 9, Math.PI, 0, false, 0xb6a9a5, 2); this.glow(125, 500, 'white handbag', 'handbag'); }
-    else if (step === 'bag-picked') { this.add.rectangle(286, 477, 22, 17, 0x2b2a45).setOrigin(0).setStrokeStyle(2, 0xf0cc9d); this.add.rectangle(290, 480, 14, 2, 0xb7d8dc).setOrigin(0); this.glow(298, 500, 'phone', 'phone'); }
+    // Raised furniture and balcony ledges become safe, readable platforms.
+    const platform = (x: number, top: number, width: number, color = 0x6b4750) => {
+      this.add.rectangle(x, top, width, 16, color).setOrigin(0).setStrokeStyle(2, 0xf1c797);
+      // Slightly forgiving ledge edges prevent a tap near the visual boundary
+      // from turning into an accidental fall on touch devices.
+      this.platformTops.push({ left: x - 12, right: x + width + 12, top });
+    };
+    platform(0, 510, 285, 0x805a49);
+    platform(330, 474, 150, 0x76505c);
+    platform(520, 432, 150, 0x69495e);
+    platform(710, 385, 145, 0x5b4564);
+    platform(850, 450, 110, 0x76505c);
+    this.add.rectangle(414, 286, 110, 143, 0x4d3d63).setOrigin(0).setStrokeStyle(3, 0xf4d2a2);
+    this.add.rectangle(429, 300, 80, 112, 0x9ac7d3).setOrigin(0);
+    this.add.circle(478, 331, 20, 0xffe4a0).setAlpha(.9);
+    this.add.text(535, 340, 'Balcony path', { fontFamily: 'Playfair Display', fontSize: '19px', color: '#fff0c4' });
+    for (const [x, y] of [[252, 462], [405, 425], [594, 383], [748, 336]] as const) this.platformStars.push(this.add.text(x, y, '✦', { fontSize: '21px', color: '#ffe99b', stroke: '#8d5b62', strokeThickness: 2 }).setOrigin(.5));
+    const checkpoint = this.add.text(542, 391, '⌖', { fontSize: '21px', color: '#aee8dd' }).setOrigin(.5);
+    this.add.text(563, 389, 'checkpoint', { fontSize: '10px', color: '#d8fff4' });
+    this.tweens.add({ targets: checkpoint, y: checkpoint.y - 7, alpha: .45, duration: 700, yoyo: true, repeat: -1 });
+    if (step === 'bedroom') {
+      this.add.rectangle(760, 336, 33, 26, 0xfff8eb).setOrigin(0).setStrokeStyle(2, 0xc8b9b2); this.add.arc(776, 337, 9, Math.PI, 0, false, 0xb6a9a5, 2); this.glow(777, 360, 'white handbag', 'handbag');
+    } else {
+      this.add.rectangle(880, 426, 22, 17, 0x2b2a45).setOrigin(0).setStrokeStyle(2, 0xf0cc9d); this.add.rectangle(884, 429, 14, 2, 0xb7d8dc).setOrigin(0); this.glow(891, 449, 'phone', 'phone');
+    }
   }
   private drawCabRide() {
     this.base('Outside Sammy’s Home · 1 PM', 0x8fd0e7); this.add.rectangle(0, 105, this.scale.width, 230, 0xa9dbee).setOrigin(0); this.add.circle(329, 151, 32, 0xffe49a); this.add.circle(329, 151, 44, 0xffe49a, .14); this.addDriftingClouds(164); 

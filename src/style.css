@@ -35,4 +35,6 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 .artifact-card.locked { color: #938c9a; border-color: #ded7cf; background: #f1ece5; filter: grayscale(.85); }
 .artifact-card b { display: block; margin-bottom: 3px; color: #4a326b; font-size: 13px; }.artifact-card.locked b { color: #81798a; }
 .artifact-card span { font-size: 11px; line-height: 1.4; }
+.ride-choice { text-align: left; background: #f4e8d4 !important; color: #4a326b !important; border: 1px solid #dbc18f !important; }
+.ride-choice b, .ride-choice span { display: block; }.ride-choice span { margin-top: 4px; font-weight: normal; font-size: 11px; line-height: 1.45; }
 @media (min-width: 800px) { #app { max-width: 700px; margin: auto; box-shadow: 0 0 60px #0008; } #touch-controls { opacity: .65; } }

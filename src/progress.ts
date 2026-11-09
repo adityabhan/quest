@@ -8,15 +8,16 @@ export interface MissionState {
   hasHandbag: boolean;
   soupStatus: 'not-ordered' | 'ordered' | 'finished';
   bowlingPins: number;
+  cabMood: 'cozy' | 'quick' | 'memory';
   artifacts: string[];
   journalEntries: JournalEntry[];
   updatedAt: number;
 }
 
 const key = 'sammy-adventurer-poc-v1';
-export const freshProgress = (): MissionState => ({ version: 1, missionId: 'mission-1', step: 'bedroom', hasHandbag: false, soupStatus: 'not-ordered', bowlingPins: 0, artifacts: [], journalEntries: [], updatedAt: Date.now() });
+export const freshProgress = (): MissionState => ({ version: 1, missionId: 'mission-1', step: 'bedroom', hasHandbag: false, soupStatus: 'not-ordered', bowlingPins: 0, cabMood: 'cozy', artifacts: [], journalEntries: [], updatedAt: Date.now() });
 export function loadProgress(): MissionState | null {
-  try { const raw = localStorage.getItem(key); const value = raw ? JSON.parse(raw) : null; return value?.version === 1 && ['mission-1', 'mission-2', 'mission-3', 'mission-4', 'mission-5'].includes(value?.missionId) ? { ...value, bowlingPins: value.bowlingPins ?? 0 } : null; } catch { return null; }
+  try { const raw = localStorage.getItem(key); const value = raw ? JSON.parse(raw) : null; return value?.version === 1 && ['mission-1', 'mission-2', 'mission-3', 'mission-4', 'mission-5'].includes(value?.missionId) ? { ...value, bowlingPins: value.bowlingPins ?? 0, cabMood: value.cabMood ?? 'cozy' } : null; } catch { return null; }
 }
 export function saveProgress(state: MissionState) { state.updatedAt = Date.now(); localStorage.setItem(key, JSON.stringify(state)); }
 export function resetProgress() { localStorage.removeItem(key); }

@@ -47,7 +47,12 @@ export class GameController {
   setInteractionAvailable(available: boolean) { if (!this.strictInteractions) { this.interactButton.disabled = false; this.interactButton.classList.remove('unavailable'); return; } this.interactButton.disabled = !available; this.interactButton.classList.toggle('unavailable', !available); }
   advance(step: Step, change: Partial<MissionState> = {}) { this.state = { ...this.state, ...change, step }; saveProgress(this.state); this.refresh(); this.scene.transitionToWorld(); }
   refresh() {
-    this.objective.textContent = objectives[this.state.step];
+    const bowlingObjective = this.state.step === 'bowling-roll-1'
+      ? 'Roll 1 of 2: tap Interact when the moving marker is in the gold center.'
+      : this.state.step === 'bowling-roll-2'
+        ? `Roll 2 of 2: ${this.state.bowlingPins}/10 pins cleared. Line up the remaining pins.`
+        : objectives[this.state.step];
+    this.objective.textContent = bowlingObjective;
     const count = this.state.artifacts.length;
     const badge = document.querySelector('#artifact-count');
     if (badge) badge.textContent = `${count}/${handbagArtifacts.length}`;
@@ -71,12 +76,20 @@ export class GameController {
     this.modal.innerHTML = `<div class="modal"><article class="card"><h2>Sammy’s Handbag</h2><p class="handbag-summary">${count ? `${count} of ${handbagArtifacts.length} memories are safe inside.` : 'A small white handbag, ready to hold a journey.'}</p><div class="artifact-grid">${cards}</div><button id="close">Close</button></article></div>`;
     this.modal.querySelector('#close')?.addEventListener('click', () => this.modal.innerHTML = '');
   }
+  openCabBooking() {
+    this.modal.innerHTML = `<div class="modal"><article class="card"><p>PHONE · RIDE TO MASALDANI</p><h2>Choose Sammy’s ride</h2><p>Every road leads to the same meeting—but each journey can feel a little different.</p><button class="ride-choice" data-ride="cozy"><b>☀ Cozy Ride</b><span>Warm light, a gentle pace, and a calm moment to gather her thoughts.</span></button><button class="ride-choice" data-ride="quick"><b>⚡ Quick Ride</b><span>A bright little cab that is ready to get Sammy there without delay.</span></button><button class="ride-choice" data-ride="memory"><b>✦ Memory Ride</b><span>A faint golden glimmer follows the route, as if the city remembers too.</span></button></article></div>`;
+    this.modal.querySelectorAll<HTMLButtonElement>('[data-ride]').forEach(button => button.addEventListener('click', () => {
+      const cabMood = button.dataset.ride as MissionState['cabMood'];
+      this.modal.innerHTML = '';
+      this.advance('cab-booked', { cabMood });
+    }));
+  }
   togglePause() { this.paused = !this.paused; if (this.paused) { this.scene.scene.pause(); this.showMessage('Paused', 'Your progress is saved automatically.', () => { this.paused = false; this.scene.scene.resume(); }); } }
 }
 
 class AdventureScene extends Phaser.Scene {
   private readonly interactionRange = 50;
-  private controller!: GameController; private player!: Phaser.GameObjects.Container; private target?: Point; private move = 0; private transitioning = false; private finaleAditya?: Phaser.GameObjects.Container; private cursors!: Phaser.Types.Input.Keyboard.CursorKeys; private keys!: { A: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key; E: Phaser.Input.Keyboard.Key; ENTER: Phaser.Input.Keyboard.Key }; private bowlingPins: Phaser.GameObjects.Container[] = []; private bowlingBall?: Phaser.GameObjects.Arc; private rolling = false; private taxiRideSound?: Phaser.Sound.BaseSound; private mosquitoBuzz?: Phaser.Sound.BaseSound; private birdsAmbience?: Phaser.Sound.BaseSound; private finaleSong?: Phaser.Sound.BaseSound; private finaleSongStarted = false; private dedicationShown = false; private mosquitoSwarm: Phaser.GameObjects.Text[] = [];
+  private controller!: GameController; private player!: Phaser.GameObjects.Container; private target?: Point; private move = 0; private transitioning = false; private finaleAditya?: Phaser.GameObjects.Container; private cursors!: Phaser.Types.Input.Keyboard.CursorKeys; private keys!: { A: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key; E: Phaser.Input.Keyboard.Key; ENTER: Phaser.Input.Keyboard.Key }; private bowlingPins: Phaser.GameObjects.Container[] = []; private bowlingBall?: Phaser.GameObjects.Arc; private bowlingAimMarker?: Phaser.GameObjects.Rectangle; private bowlingAiming = false; private bowlingAimReadyAt = 0; private rolling = false; private taxiRideSound?: Phaser.Sound.BaseSound; private mosquitoBuzz?: Phaser.Sound.BaseSound; private birdsAmbience?: Phaser.Sound.BaseSound; private finaleSong?: Phaser.Sound.BaseSound; private finaleSongStarted = false; private dedicationShown = false; private mosquitoSwarm: Phaser.GameObjects.Text[] = [];
   constructor() { super('adventure'); }
   preload() { this.load.image('sammyAvatarSource', sammyAvatarUrl); this.load.image('adityaAvatar', adityaAvatarUrl); this.load.image('pindLogo', pindLogoUrl); this.load.audio('mosquitoBuzz', mosquitoSoundUrl); this.load.audio('birdsAmbience', birdsSoundUrl); this.load.audio('finaleSong', finaleSongUrl); this.load.audio('taxiSound', taxiSoundUrl); }
   create() {
@@ -269,8 +282,12 @@ class AdventureScene extends Phaser.Scene {
     this.base('Outside Sammy’s Home · 1 PM', 0x8fd0e7); this.add.rectangle(0, 105, this.scale.width, 230, 0xa9dbee).setOrigin(0); this.add.circle(329, 151, 32, 0xffe49a); this.add.circle(329, 151, 44, 0xffe49a, .14); this.addDriftingClouds(164); 
     this.add.rectangle(0, 335, this.scale.width, 120, 0x8f8b87).setOrigin(0); this.add.rectangle(0, 455, this.scale.width, 90, 0x3c4555).setOrigin(0); for (let x = 20; x < this.scale.width; x += 70) this.add.rectangle(x, 493, 42, 5, 0xf6e0a2).setOrigin(0);
     this.add.rectangle(22, 226, 111, 180, 0xd8b18d).setOrigin(0).setStrokeStyle(3, 0x806b69); this.add.rectangle(37, 257, 43, 51, 0x94c7d7).setOrigin(0).setStrokeStyle(3, 0x655b69); this.add.rectangle(88, 258, 29, 148, 0x744d54).setOrigin(0); this.add.triangle(15, 228, 140, 228, 78, 181, 0xb9675a).setOrigin(0);
-    this.add.circle(365, 338, 35, 0x4c8a65); this.add.circle(342, 354, 31, 0x5b9d70); this.add.rectangle(352, 353, 13, 91, 0x5d4a42).setOrigin(0); this.add.text(151, 274, 'Your cab is here!', { fontFamily: 'Playfair Display', fontSize: '20px', color: '#4d596e' });
-    this.add.rectangle(203, 402, 137, 67, 0xf0bb51).setOrigin(0).setStrokeStyle(3, 0x8d5a43); this.add.rectangle(222, 411, 51, 27, 0xa8d8e6).setOrigin(0).setStrokeStyle(2, 0x705667); this.add.rectangle(277, 411, 43, 27, 0xa8d8e6).setOrigin(0).setStrokeStyle(2, 0x705667); this.add.rectangle(259, 393, 27, 12, 0xf0bb51).setOrigin(0); this.add.text(262, 395, 'CAB', { fontSize: '7px', color: '#493c45' }); this.add.circle(231, 470, 18, 0x282d3c); this.add.circle(314, 470, 18, 0x282d3c); this.add.circle(231, 470, 7, 0xd8d6cc); this.add.circle(314, 470, 7, 0xd8d6cc); this.add.circle(328, 446, 4, 0xfff2a4);
+    const mood = this.controller.getState().cabMood; const cabColor = mood === 'memory' ? 0x9c72b5 : mood === 'quick' ? 0x71bacb : 0xf0bb51; const rideName = mood === 'memory' ? 'Memory Ride' : mood === 'quick' ? 'Quick Ride' : 'Cozy Ride';
+    this.add.circle(365, 338, 35, 0x4c8a65); this.add.circle(342, 354, 31, 0x5b9d70); this.add.rectangle(352, 353, 13, 91, 0x5d4a42).setOrigin(0); this.add.text(151, 274, `${rideName} is here!`, { fontFamily: 'Playfair Display', fontSize: '20px', color: '#4d596e' });
+    this.add.rectangle(203, 402, 137, 67, cabColor).setOrigin(0).setStrokeStyle(3, 0x8d5a43); this.add.rectangle(222, 411, 51, 27, 0xa8d8e6).setOrigin(0).setStrokeStyle(2, 0x705667); this.add.rectangle(277, 411, 43, 27, 0xa8d8e6).setOrigin(0).setStrokeStyle(2, 0x705667); this.add.rectangle(259, 393, 27, 12, cabColor).setOrigin(0); this.add.text(262, 395, 'CAB', { fontSize: '7px', color: '#493c45' }); this.add.circle(231, 470, 18, 0x282d3c); this.add.circle(314, 470, 18, 0x282d3c); this.add.circle(231, 470, 7, 0xd8d6cc); this.add.circle(314, 470, 7, 0xd8d6cc); this.add.circle(328, 446, 4, 0xfff2a4);
+    this.add.line(248, 332, -84, 0, 85, 0, 0xffffff, .55).setLineWidth(2); this.add.circle(164, 332, 5, 0xf8f0d4); this.add.circle(333, 332, 5, 0xf0bd62); const routeCab = this.add.text(164, 320, '▰', { fontSize: '15px', color: mood === 'memory' ? '#fff1a8' : '#ffffff' }).setOrigin(.5); this.tweens.add({ targets: routeCab, x: 333, duration: 2200, repeat: -1, ease: 'Sine.easeInOut' });
+    this.add.text(248, 354, '“Take me to\nMasaldani!”', { align: 'center', fontFamily: 'Playfair Display', fontSize: '14px', color: '#4d596e', lineSpacing: 4 }).setOrigin(.5);
+    if (mood === 'memory') { for (const [x, y, delay] of [[224, 382, 0], [313, 373, 300], [340, 405, 600]] as const) { const star = this.add.text(x, y, '✦', { fontSize: '13px', color: '#fff0a6' }); this.tweens.add({ targets: star, alpha: .15, scale: 1.5, duration: 700, delay, yoyo: true, repeat: -1 }); } }
     this.glow(274, 500, 'get in cab', 'cab');
   }
   private drawRestaurant(id: 'door' | 'menu' | 'soup' | 'spark', interactive = true) {
@@ -363,7 +380,7 @@ class AdventureScene extends Phaser.Scene {
   }
   private drawPindMemory() { this.base('A Joyful Memory', 0x69415f); this.add.text(this.scale.width / 2, 265, 'Laughter over a meal…\nEye contact...\nA silly photograph…\nA sense of belonging...', { align: 'center', fontFamily: 'Playfair Display', fontSize: '21px', color: '#fff3d2', lineSpacing: 9 }).setOrigin(.5); this.target = { x: this.scale.width / 2, y: 510, id: 'pind-memory', label: 'remember' }; this.add.text(this.scale.width / 2, 460, 'Tap Interact to follow the memory', { fontSize: '11px', color: '#fff2bd' }).setOrigin(.5); }
   private drawBowling(id: 'door' | 'roll' | 'pin') {
-    this.bowlingPins = []; this.bowlingBall = undefined; this.rolling = false;
+    this.bowlingPins = []; this.bowlingBall = undefined; this.bowlingAimMarker = undefined; this.bowlingAiming = false; this.bowlingAimReadyAt = 0; this.rolling = false;
     if (id === 'door') {
       this.base('Lucky Strike Bowling', 0x202b56); this.add.rectangle(0, 105, this.scale.width, 310, 0x303e72).setOrigin(0); this.add.rectangle(0, 415, this.scale.width, 130, 0x252944).setOrigin(0);
       this.add.rectangle(30, 158, 330, 95, 0x15234e).setOrigin(0).setStrokeStyle(4, 0xfece68); this.add.text(195, 176, 'LUCKY STRIKE', { fontFamily: 'Playfair Display', fontSize: '34px', color: '#ffe46e', stroke: '#e6557c', strokeThickness: 3 }).setOrigin(.5); this.add.text(195, 218, 'BOWLING  •  ARCADE  •  FUN', { fontSize: '10px', color: '#80d9e4' }).setOrigin(.5);
@@ -373,7 +390,8 @@ class AdventureScene extends Phaser.Scene {
     }
     this.base('Lucky Strike Bowling', 0x202c56); this.add.rectangle(0, 105, this.scale.width, 245, 0x303e70).setOrigin(0); this.add.rectangle(0, 126, this.scale.width, 6, 0x71d2df).setOrigin(0);
     this.add.text(195, 150, 'LUCKY STRIKE', { fontFamily: 'Playfair Display', fontSize: '27px', color: '#ffe16e', stroke: '#df5b7b', strokeThickness: 2 }).setOrigin(.5);
-    this.add.rectangle(23, 181, 94, 54, 0x172348).setOrigin(0).setStrokeStyle(2, 0x74dbe1); this.add.text(70, 190, `SAMMY\n${id === 'pin' ? 'STRIKE!  10' : 'FRAME 1'}`, { align: 'center', fontSize: '11px', color: '#eaffff', lineSpacing: 5 }).setOrigin(.5, 0);
+    const cleared = this.controller.getState().bowlingPins;
+    this.add.rectangle(23, 181, 94, 54, 0x172348).setOrigin(0).setStrokeStyle(2, 0x74dbe1); this.add.text(70, 190, `SAMMY\n${id === 'pin' ? `${cleared}/10` : `PINS ${cleared}/10`}`, { align: 'center', fontSize: '11px', color: '#eaffff', lineSpacing: 5 }).setOrigin(.5, 0);
     // Lane perspective, gutters, ball return and a bright pin deck.
     this.add.triangle(112, 488, 303, 488, 282, 254, 137, 254, 0xb58269).setOrigin(0); this.add.triangle(91, 490, 112, 488, 137, 254, 124, 254, 0x474764).setOrigin(0); this.add.triangle(303, 488, 325, 490, 296, 254, 282, 254, 0x474764).setOrigin(0);
     for (let y = 290; y < 480; y += 34) this.add.rectangle(142 - (y - 290) / 14, y, 140 + (y - 290) / 7, 2, 0xe5be8b, .3).setOrigin(0);
@@ -381,17 +399,42 @@ class AdventureScene extends Phaser.Scene {
     this.add.ellipse(70, 458, 88, 45, 0x1a2348).setStrokeStyle(3, 0x70cbd9); this.add.circle(50, 452, 11, 0xdc6680); this.add.circle(74, 448, 11, 0x7e81d7); this.add.circle(95, 457, 11, 0xf0c45f);
     if (id === 'roll') {
       const pinLayout = [[216, 275], [207, 284], [225, 284], [198, 294], [216, 294], [234, 294], [189, 305], [207, 305], [225, 305], [243, 305]];
-      for (const [x, y] of pinLayout) { const pin = this.add.container(x, y); const body = this.add.graphics(); body.fillStyle(0xfff7df).fillCircle(0, 3, 6).fillRect(-4, 2, 8, 13); body.fillStyle(0xdf5367).fillRect(-4, 6, 8, 3); pin.add(body); this.bowlingPins.push(pin); }
+      for (const [x, y] of pinLayout.slice(0, 10 - cleared)) { const pin = this.add.container(x, y); const body = this.add.graphics(); body.fillStyle(0xfff7df).fillCircle(0, 3, 6).fillRect(-4, 2, 8, 13); body.fillStyle(0xdf5367).fillRect(-4, 6, 8, 3); pin.add(body); this.bowlingPins.push(pin); }
       this.bowlingBall = this.add.circle(120, 465, 17, 0x8d4e89).setStrokeStyle(2, 0xf1b7b0);
-      this.glow(120, 500, 'roll for a strike', 'roll');
+      this.glow(120, 500, 'line up your roll', 'roll');
     }
     if (id === 'pin') { const lucky = this.add.container(216, 289); const pin = this.add.graphics(); pin.fillStyle(0xfff6dc).fillCircle(0, 0, 12).fillRect(-8, 0, 16, 31); pin.fillStyle(0xf3c85f).fillRect(-8, 9, 16, 5); lucky.add(pin); const aura = this.add.circle(216, 300, 25, 0xffe574, .22); this.tweens.add({ targets: aura, scale: 1.7, alpha: .55, duration: 850, yoyo: true, repeat: -1 }); this.glow(216, 435, 'Lucky Pin', 'luckyPin'); }
   }
-  private playStrike() {
-    if (this.rolling || !this.bowlingBall) return; this.rolling = true; this.target = undefined;
-    this.tweens.add({ targets: this.bowlingBall, x: 216, y: 300, scale: .45, duration: 720, ease: 'Quad.easeIn' });
-    this.time.delayedCall(560, () => this.bowlingPins.forEach((pin, index) => this.tweens.add({ targets: pin, angle: index % 2 ? 82 : -82, x: pin.x + (index - 5) * 6, y: pin.y + 14, duration: 260, delay: (index % 4) * 45, ease: 'Back.easeIn' })));
-    this.time.delayedCall(1050, () => this.controller.showMessage('STRIKE!', 'All ten pins fall in one perfect roll. Among them, one pin glows with a familiar warmth.', () => this.controller.advance('pin-collected', { bowlingPins: 10 })));
+  private startBowlingAim() {
+    if (this.rolling || this.bowlingAiming || !this.bowlingBall) return;
+    this.bowlingAiming = true; this.bowlingAimReadyAt = this.time.now + 150; this.target = undefined;
+    this.add.rectangle(216, 426, 30, 7, 0xffd85f, .82).setStrokeStyle(1, 0xfff6bd);
+    this.add.text(216, 404, 'TAP INTERACT IN THE GOLD ZONE', { fontSize: '10px', color: '#fff4bd' }).setOrigin(.5);
+    this.bowlingAimMarker = this.add.rectangle(145, 426, 5, 22, 0xf2fbff).setStrokeStyle(1, 0x72daea);
+    this.tweens.add({ targets: this.bowlingAimMarker, x: 287, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+  private releaseBowlingBall() {
+    if (!this.bowlingAiming || this.time.now < this.bowlingAimReadyAt || this.rolling || !this.bowlingBall || !this.bowlingAimMarker) return;
+    this.rolling = true; this.bowlingAiming = false;
+    const offset = Math.abs(this.bowlingAimMarker.x - 216);
+    this.tweens.killTweensOf(this.bowlingAimMarker); this.bowlingAimMarker.destroy(); this.bowlingAimMarker = undefined;
+    const remaining = this.bowlingPins.length;
+    const rawPins = offset <= 10 ? remaining : offset <= 26 ? Math.ceil(remaining * .8) : offset <= 48 ? Math.ceil(remaining * .55) : Math.max(1, Math.ceil(remaining * .3));
+    const knocked = Math.min(remaining, rawPins);
+    this.tweens.add({ targets: this.bowlingBall, x: 216 + (this.bowlingBall.x - 120) * .08, y: 300, scale: .45, duration: 720, ease: 'Quad.easeIn' });
+    this.time.delayedCall(540, () => this.bowlingPins.slice(0, knocked).forEach((pin, index) => this.tweens.add({ targets: pin, angle: index % 2 ? 82 : -82, x: pin.x + (index - knocked / 2) * 8, y: pin.y + 15, duration: 260, delay: (index % 4) * 45, ease: 'Back.easeIn' })));
+    this.time.delayedCall(1080, () => {
+      const state = this.controller.getState();
+      const total = state.bowlingPins + knocked;
+      const firstRoll = state.step === 'bowling-roll-1';
+      if (firstRoll && total < 10) {
+        this.controller.showMessage(`${knocked} pins!`, `Sammy clears ${total} of 10 pins. She has one more roll to finish the frame.`, () => this.controller.advance('bowling-roll-2', { bowlingPins: total }));
+      } else {
+        const title = firstRoll ? 'STRIKE!' : total === 10 ? 'SPARE!' : 'Nice roll!';
+        const message = total === 10 ? 'The lane erupts in a shower of light. One special pin glows with a familiar warmth.' : `${total} pins fall across the two rolls. One special pin still shines at the end of the lane.`;
+        this.controller.showMessage(title, message, () => this.controller.advance('pin-collected', { bowlingPins: total }));
+      }
+    });
   }
   private drawBowlingMemory() { this.base('A Moonlit Memory', 0x27305e); this.add.circle(285, 145, 44, 0xfff0b2); this.add.text(this.scale.width / 2, 275, 'A rolling ball…\nA burst of laughter…\nThen quiet moonlight shared with \nsomeone special.', { align: 'center', fontFamily: 'Playfair Display', fontSize: '21px', color: '#fff7d7', lineSpacing: 9 }).setOrigin(.5); this.target = { x: this.scale.width / 2, y: 510, id: 'bowling-memory', label: 'remember' }; this.add.text(this.scale.width / 2, 460, 'Tap Interact to follow the memory', { fontSize: '11px', color: '#fff2bd' }).setOrigin(.5); }
   private startMosquitoBuzz() { if (!this.cache.audio.exists('mosquitoBuzz') || this.mosquitoBuzz?.isPlaying) return; this.mosquitoBuzz = this.sound.add('mosquitoBuzz', { loop: true, volume: .18 }); this.mosquitoBuzz.play(); }
@@ -448,10 +491,10 @@ class AdventureScene extends Phaser.Scene {
     if (!m2 && !m3 && !m4) { this.drawRestaurant('spark', false); this.add.rectangle(this.scale.width / 2, 297, 256, 184, 0x31223d, .88).setOrigin(.5).setStrokeStyle(2, 0xf1ca7d); this.add.text(this.scale.width / 2, 237, 'Mission 1 Complete', { fontFamily: 'Playfair Display', fontSize: '24px', color: '#fff0bd' }).setOrigin(.5); this.add.text(this.scale.width / 2, 286, 'The First Spark rests safely\nin Sammy’s handbag.', { align: 'center', fontFamily: 'Playfair Display', fontSize: '18px', color: '#fff8d8', lineSpacing: 7 }).setOrigin(.5); this.add.text(this.scale.width / 2, 342, 'Next: the Bird Sanctuary\nnear the Yamuna bank', { align: 'center', fontSize: '12px', color: '#f9daa0', lineSpacing: 5 }).setOrigin(.5); this.glow(this.scale.width / 2, 500, 'begin Mission 2', 'mission2'); return; }
     this.base(m4 ? 'Mission 4 Complete' : m3 ? 'Mission 3 Complete' : 'Mission 2 Complete', m4 ? 0x24365e : m3 ? 0x5d3558 : 0x70405a); this.add.circle(280, 145, 43, 0xfff2b4); const item = m4 ? 'Lucky Pin' : m3 ? 'photograph' : 'Peacock Feather'; this.add.text(this.scale.width / 2, 255, `The ${item} rests safely\nin Sammy’s handbag.`, { align: 'center', fontFamily: 'Playfair Display', fontSize: '22px', color: '#fff8d8', lineSpacing: 8 }).setOrigin(.5); const next = m4 ? 'Machardutam Park' : m3 ? 'The bowling alley' : 'Pind Baluchi'; this.add.text(this.scale.width / 2, 345, `Next destination:\n${next}`, { align: 'center', fontSize: '13px', color: '#f9daa0', lineSpacing: 7 }).setOrigin(.5); this.glow(this.scale.width / 2, 500, m4 ? 'begin Mission 5' : m3 ? 'begin Mission 4' : 'begin Mission 3', m4 ? 'mission5' : m3 ? 'mission4' : 'mission3'); }
   private inInteractionRange() { return Boolean(this.target && Math.abs(this.player.x - this.target.x) <= this.interactionRange); }
-  interact(direct = false) { const t = this.target; const inRange = this.inInteractionRange(); if (!t || (this.controller.isStrictInteractionMode() ? !inRange : (!direct && !inRange))) return; const s = this.controller.getState(); const act = (next: Step, change: Partial<MissionState> = {}, after?: () => void, collectMemory = false) => { const copy = interactions[t.id]; this.controller.showMessage(copy?.label ?? 'A familiar feeling', copy?.text ?? '', () => { const advance = () => { this.controller.advance(next, change); after?.(); }; if (collectMemory) this.collectMemoryStar(t.x, Math.max(130, t.y - 72), advance); else advance(); }); };
+  interact(direct = false) { if (this.bowlingAiming) { this.releaseBowlingBall(); return; } const t = this.target; const inRange = this.inInteractionRange(); if (!t || (this.controller.isStrictInteractionMode() ? !inRange : (!direct && !inRange))) return; const s = this.controller.getState(); const act = (next: Step, change: Partial<MissionState> = {}, after?: () => void, collectMemory = false) => { const copy = interactions[t.id]; this.controller.showMessage(copy?.label ?? 'A familiar feeling', copy?.text ?? '', () => { const advance = () => { this.controller.advance(next, change); after?.(); }; if (collectMemory) this.collectMemoryStar(t.x, Math.max(130, t.y - 72), advance); else advance(); }); };
     switch (t.id) {
       case 'handbag': act('bag-picked', { hasHandbag: true }); break;
-      case 'phone': act('cab-booked'); break;
+      case 'phone': this.controller.openCabBooking(); break;
       case 'cab': this.startTaxiRideSound(); act('restaurant', {}, () => this.controller.showMessage('Masaldani', 'The cab arrives at a restaurant wrapped in warm evening light.')); break;
       case 'door': if (this.taxiRideSound) this.tweens.add({ targets: this.taxiRideSound, volume: 0, duration: 350, onComplete: () => this.stopTaxiRideSound() }); act('menu-opened'); break;
       case 'menu': act('soup-ordered', { soupStatus: 'ordered' }); break;
@@ -469,7 +512,7 @@ class AdventureScene extends Phaser.Scene {
       case 'pind-memory': this.controller.showMessage('A playful clue', '“I remember laughing so much… and rolling a ball down a shining lane.”\n\nThe next memory is waiting at the bowling alley.', () => this.controller.advance('mission-3-complete')); break;
       case 'mission4': this.controller.showMessage('Mission 4 — The Lucky Pin', 'Sammy follows the sound of laughter and falling pins to a bright bowling alley.', () => this.controller.advance('bowling-arrival', { missionId: 'mission-4', bowlingPins: 0 })); break;
       case 'bowlingDoor': act('bowling-roll-1'); break;
-      case 'roll': this.playStrike(); break;
+      case 'roll': this.controller.showMessage('Line up the roll', 'A white marker will sweep across the lane. Tap Interact again when it crosses the gold center to send the ball down the middle.', () => this.startBowlingAim()); break;
       case 'luckyPin': act('bowling-memory', { artifacts: [...s.artifacts, 'The Lucky Pin'], journalEntries: [...s.journalEntries, { title: 'The Lucky Pin', body: 'At the bowling alley, one glowing pin brought back laughter and a moonlit memory.' }] }, () => this.controller.showMessage('The Lucky Pin', 'The final pin shines as Sammy places it gently into her handbag.'), true); break;
       case 'bowling-memory': this.controller.showMessage('A moonlit clue', '“I know who I am looking for. I only need to remember where.”\n\nMoonlight guides her toward Machardutam Park.', () => this.controller.advance('mission-4-complete')); break;
       case 'mission5': this.controller.showMessage('Mission 5 — The Moon Shard', 'Sammy follows the moon to Machardutam Park, where the final memory is waiting.', () => this.controller.advance('park-arrival', { missionId: 'mission-5' })); break;

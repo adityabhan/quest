@@ -161,7 +161,10 @@ class AdventureScene extends Phaser.Scene {
         this.collectedPlatformStars.add(String(star.getData('platformStarKey'))); this.platformStars = this.platformStars.filter(item => item !== star); this.tweens.add({ targets: star, y: star.y - 25, alpha: 0, scale: 1.8, duration: 260, onComplete: () => star.destroy() });
       }
     } else this.player.x = Phaser.Math.Clamp(this.player.x + direction * 2.3, 40, this.scale.width - 40);
-    if (direction) this.facing = direction;
+    // Sammy is always positioned to Aditya's left in the finale, so lock her
+    // pose toward him instead of retaining the direction from the prior scene.
+    if (isEnding) this.facing = 1;
+    else if (direction) this.facing = direction;
     this.player.setScale(1.04, 1.04);
     this.updateWalkPose(direction !== 0 && (!this.platformerActive || this.verticalVelocity === 0), this.platformerActive && this.verticalVelocity !== 0);
     if (isEnding && this.finaleSongStarted && this.finaleSong && !this.finaleSong.isPlaying) this.showFinalDedication(); this.controller.setInteractionAvailable(this.inInteractionRange()); if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.interact();
@@ -228,7 +231,7 @@ class AdventureScene extends Phaser.Scene {
     else if (s.missionId === 'mission-2') { if (step === 'sanctuary') this.drawSanctuary('birds'); else if (step === 'followed-birds') this.drawSanctuary('feather'); else if (step === 'feather-collected') this.drawSanctuaryMemory(); else this.drawFinal(); }
     else if (['bedroom', 'bag-picked'].includes(step)) this.drawBedroom(step); else if (step === 'cab-booked') this.drawCabRide(); else if (step === 'cab-journey') this.drawCabJourney(); else if (step === 'restaurant') this.drawRestaurant('door'); else if (step === 'menu-opened') this.drawRestaurant('menu'); else if (step === 'soup-ordered') this.drawRestaurant('soup'); else if (step === 'soup-finished') this.drawRestaurant('spark'); else if (step === 'spark-collected') this.drawMemory(); else this.drawFinal();
     const playerY = this.seatedAtRestaurant ? 455 : this.platformerActive ? (step === 'bag-picked' ? 402 : s.missionId === 'mission-2' && step === 'followed-birds' ? 427 : s.missionId === 'mission-5' && step === 'mosquitoes-cleared' ? 420 : 470) : 510;
-    this.player = this.add.container(playerX, playerY); this.verticalVelocity = 0; this.drawSammy(); if (step === 'cab-journey') this.player.setVisible(false); if (this.platformerActive) { this.cameras.main.setBounds(0, 0, 960, this.scale.height); this.cameras.main.startFollow(this.player, true, .12, .12, 80, 0); } if (step === 'adventure-complete') { this.startFinaleSong(); this.playFinaleArrival(); } this.controller.setInteractionAvailable(this.inInteractionRange());
+    this.player = this.add.container(playerX, playerY); this.verticalVelocity = 0; if (step === 'adventure-complete') this.facing = 1; this.drawSammy(); if (step === 'cab-journey') this.player.setVisible(false); if (this.platformerActive) { this.cameras.main.setBounds(0, 0, 960, this.scale.height); this.cameras.main.startFollow(this.player, true, .12, .12, 80, 0); } if (step === 'adventure-complete') { this.startFinaleSong(); this.playFinaleArrival(); } this.controller.setInteractionAvailable(this.inInteractionRange());
   }
   private base(title: string, sky: number) { this.add.rectangle(0, 0, this.scale.width, this.scale.height, sky).setOrigin(0); this.add.text(20, 65, title, { fontFamily: 'Playfair Display', fontSize: '21px', color: '#fff2cc' }); this.add.rectangle(0, 545, this.scale.width, 155, 0x402e48).setOrigin(0); }
   private addPlatformStar(key: string, x: number, y: number, color: string, stroke: string) {

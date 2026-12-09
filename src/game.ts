@@ -7,6 +7,9 @@ import mosquitoSoundUrl from '../assets/Mosquito Sound Effect.mp3';
 import birdsSoundUrl from '../assets/birds.mp3';
 import finaleSongUrl from '../assets/jab-we-met-cut.mp3';
 import taxiSoundUrl from '../assets/taxi-sound-effect.mp3';
+import artifactGainSoundUrl from '../assets/artifact-gain-effect.mp3';
+import interactionSoundUrl from '../assets/game-sound-effect.mp3';
+import outSoundUrl from '../assets/out-sound-effect.mp3';
 import { objectives, interactions } from './content';
 import { freshProgress, loadProgress, resetProgress, saveProgress, type MissionState, type Step } from './progress';
 
@@ -34,6 +37,11 @@ export class GameController {
     this.handbagButton.addEventListener('click', () => this.openHandbag());
     document.querySelector('#journal-button')?.addEventListener('click', () => this.openJournal());
     document.querySelector('#pause-button')?.addEventListener('click', () => this.togglePause());
+    const soundButton = document.querySelector<HTMLButtonElement>('#sound-button');
+    if (soundButton) soundButton.addEventListener('click', () => {
+      const enabled = this.scene.toggleBackgroundSound();
+      soundButton.textContent = enabled ? '♫' : '×'; soundButton.setAttribute('aria-pressed', String(enabled)); soundButton.setAttribute('aria-label', enabled ? 'Turn background sound off' : 'Turn background sound on');
+    });
     document.querySelector('#interact-button')?.addEventListener('click', () => { this.scene.setMove(0); this.scene.interact(); });
     document.querySelector('#jump-button')?.addEventListener('click', () => this.scene.jump());
     for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-move]'))) {
@@ -93,12 +101,12 @@ export class GameController {
 
 class AdventureScene extends Phaser.Scene {
   private readonly interactionRange = 50;
-  private controller!: GameController; private player!: Phaser.GameObjects.Container; private target?: Point; private move = 0; private transitioning = false; private finaleAditya?: Phaser.GameObjects.Container; private cursors!: Phaser.Types.Input.Keyboard.CursorKeys; private keys!: { A: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key; E: Phaser.Input.Keyboard.Key; ENTER: Phaser.Input.Keyboard.Key; SPACE: Phaser.Input.Keyboard.Key }; private bowlingPins: Phaser.GameObjects.Container[] = []; private bowlingBall?: Phaser.GameObjects.Arc; private bowlingAimMarker?: Phaser.GameObjects.Rectangle; private bowlingAiming = false; private bowlingAimReadyAt = 0; private rolling = false; private taxiRideSound?: Phaser.Sound.BaseSound; private mosquitoBuzz?: Phaser.Sound.BaseSound; private birdsAmbience?: Phaser.Sound.BaseSound; private finaleSong?: Phaser.Sound.BaseSound; private finaleSongStarted = false; private dedicationShown = false; private mosquitoSwarm: Phaser.GameObjects.Text[] = [];
-  private platformerActive = false; private seatedAtRestaurant = false; private collectibleVisual?: Phaser.GameObjects.Text; private verticalVelocity = 0; private platformTops: Array<{ left: number; right: number; top: number }> = []; private platformStars: Phaser.GameObjects.Text[] = []; private collectedPlatformStars = new Set<string>(); private checkpointX = 72; private checkpointY = 470;
+  private controller!: GameController; private player!: Phaser.GameObjects.Container; private target?: Point; private move = 0; private transitioning = false; private finaleAditya?: Phaser.GameObjects.Container; private cursors!: Phaser.Types.Input.Keyboard.CursorKeys; private keys!: { A: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key; E: Phaser.Input.Keyboard.Key; ENTER: Phaser.Input.Keyboard.Key; SPACE: Phaser.Input.Keyboard.Key }; private bowlingPins: Phaser.GameObjects.Container[] = []; private bowlingBall?: Phaser.GameObjects.Arc; private bowlingAimMarker?: Phaser.GameObjects.Rectangle; private bowlingAiming = false; private bowlingAimReadyAt = 0; private rolling = false; private taxiRideSound?: Phaser.Sound.BaseSound; private mosquitoBuzz?: Phaser.Sound.BaseSound; private birdsAmbience?: Phaser.Sound.BaseSound; private finaleSong?: Phaser.Sound.BaseSound; private mainGameSound?: Phaser.Sound.BaseSound; private activeEffect?: Phaser.Sound.BaseSound; private resumeMainAfterEffect = false; private finaleSongStarted = false; private dedicationShown = false; private mosquitoSwarm: Phaser.GameObjects.Text[] = [];
+  private platformerActive = false; private seatedAtRestaurant = false; private respawning = false; private backgroundSoundEnabled = true; private collectibleVisual?: Phaser.GameObjects.Text; private verticalVelocity = 0; private platformTops: Array<{ left: number; right: number; top: number }> = []; private platformStars: Phaser.GameObjects.Text[] = []; private collectedPlatformStars = new Set<string>(); private checkpointX = 72; private checkpointY = 470;
   private facing = 1; private walkParts?: { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Graphics };
-  private landingAudioContext?: AudioContext; private lastLandingSoundAt = 0;
+  private landingAudioContext?: AudioContext; private landingOscillator?: OscillatorNode; private lastLandingSoundAt = 0;
   constructor() { super('adventure'); }
-  preload() { this.load.spritesheet('sammyFullBody', sammySpriteSheetUrl, { frameWidth: 362, frameHeight: 724 }); this.load.image('sammySeatedChair', sammySeatedChairUrl); this.load.image('adityaAvatar', adityaAvatarUrl); this.load.image('pindLogo', pindLogoUrl); this.load.audio('mosquitoBuzz', mosquitoSoundUrl); this.load.audio('birdsAmbience', birdsSoundUrl); this.load.audio('finaleSong', finaleSongUrl); this.load.audio('taxiSound', taxiSoundUrl); }
+  preload() { this.load.spritesheet('sammyFullBody', sammySpriteSheetUrl, { frameWidth: 362, frameHeight: 724 }); this.load.image('sammySeatedChair', sammySeatedChairUrl); this.load.image('adityaAvatar', adityaAvatarUrl); this.load.image('pindLogo', pindLogoUrl); this.load.audio('mosquitoBuzz', mosquitoSoundUrl); this.load.audio('birdsAmbience', birdsSoundUrl); this.load.audio('finaleSong', finaleSongUrl); this.load.audio('taxiSound', taxiSoundUrl); this.load.audio('artifactGain', artifactGainSoundUrl); this.load.audio('interactionEffect', interactionSoundUrl); this.load.audio('outEffect', outSoundUrl); }
   create() {
     this.controller = (window as unknown as { controller?: GameController }).controller!;
     if (!this.controller) { const controller = new GameController(); (window as unknown as { controller: GameController }).controller = controller; this.controller = controller; }
@@ -113,7 +121,7 @@ class AdventureScene extends Phaser.Scene {
     this.player = this.add.container(76, 510); this.drawSammy(); this.input.on('pointerdown', () => this.interact()); this.controller.attach(this);
   }
   setMove(direction: number) { this.move = direction; }
-  jump() { if (this.platformerActive && this.verticalVelocity === 0) this.verticalVelocity = -10.2; }
+  jump() { if (this.platformerActive && !this.respawning && this.verticalVelocity === 0) this.verticalVelocity = -10.2; }
   transitionToWorld() {
     if (this.transitioning) return;
     this.transitioning = true;
@@ -129,8 +137,8 @@ class AdventureScene extends Phaser.Scene {
   }
   update(_time: number, delta: number) {
     const keyboardMove = (this.cursors.left.isDown || this.keys.A.isDown) ? -1 : (this.cursors.right.isDown || this.keys.D.isDown) ? 1 : 0;
-    const isEnding = this.controller.getState().step === 'adventure-complete'; const direction = isEnding || this.seatedAtRestaurant ? 0 : keyboardMove || this.move;
-    if (this.platformerActive) {
+    const isEnding = this.controller.getState().step === 'adventure-complete'; const direction = isEnding || this.seatedAtRestaurant || this.respawning ? 0 : keyboardMove || this.move;
+    if (this.platformerActive && !this.respawning) {
       this.player.x = Phaser.Math.Clamp(this.player.x + direction * 3.25, 34, 920);
       if (Phaser.Input.Keyboard.JustDown(this.cursors.up) || Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.jump();
       const previousBottom = this.player.y + 30;
@@ -144,6 +152,8 @@ class AdventureScene extends Phaser.Scene {
       }
       if (this.player.x > 548 && this.checkpointX < 548) { this.checkpointX = 560; this.checkpointY = 390; }
       if (this.player.y > 735) {
+        this.playExclusiveEffect('outEffect', .48);
+        this.respawning = true; this.verticalVelocity = 0; this.move = 0; this.player.setVisible(false);
         // Respawn on the closest actual ledge, never at a remembered point in mid-air.
         // This also covers gaps where the visual checkpoint sits between two platforms.
         const safePlatform = this.platformTops.reduce((best, platform) => {
@@ -151,16 +161,19 @@ class AdventureScene extends Phaser.Scene {
           const platformDistance = Math.abs((platform.left + platform.right) / 2 - this.checkpointX);
           return platformDistance < bestDistance ? platform : best;
         }, this.platformTops[0]);
-        if (safePlatform) {
-          const safeX = Phaser.Math.Clamp(this.checkpointX, safePlatform.left + 24, safePlatform.right - 24);
-          this.player.setPosition(safeX, safePlatform.top - 30);
-        } else this.player.setPosition(72, 470);
-        this.verticalVelocity = 0; this.move = 0;
+        this.time.delayedCall(2200, () => {
+          if (safePlatform) {
+            const safeX = Phaser.Math.Clamp(this.checkpointX, safePlatform.left + 24, safePlatform.right - 24);
+            this.player.setPosition(safeX, safePlatform.top - 30);
+          } else this.player.setPosition(72, 470);
+          this.verticalVelocity = 0; this.player.setVisible(true).setAlpha(.18); this.respawning = false;
+          this.tweens.add({ targets: this.player, alpha: 1, duration: 520, ease: 'Sine.easeOut' });
+        });
       }
       for (const star of [...this.platformStars]) if (star.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, star.x, star.y) < 40) {
         this.collectedPlatformStars.add(String(star.getData('platformStarKey'))); this.platformStars = this.platformStars.filter(item => item !== star); this.tweens.add({ targets: star, y: star.y - 25, alpha: 0, scale: 1.8, duration: 260, onComplete: () => star.destroy() });
       }
-    } else this.player.x = Phaser.Math.Clamp(this.player.x + direction * 2.3, 40, this.scale.width - 40);
+    } else if (!this.platformerActive) this.player.x = Phaser.Math.Clamp(this.player.x + direction * 2.3, 40, this.scale.width - 40);
     // Sammy is always positioned to Aditya's left in the finale, so lock her
     // pose toward him instead of retaining the direction from the prior scene.
     if (isEnding) this.facing = 1;
@@ -189,8 +202,9 @@ class AdventureScene extends Phaser.Scene {
     parts.shadow.setScale(jumping ? .82 : 1, jumping ? .72 : 1);
   }
   private playLandingSound() {
-    if (this.time.now - this.lastLandingSoundAt < 90 || !window.AudioContext) return;
+    if (this.time.now - this.lastLandingSoundAt < 150 || !window.AudioContext) return;
     this.lastLandingSoundAt = this.time.now;
+    this.stopLandingTone();
     const context = this.landingAudioContext ??= new window.AudioContext();
     if (context.state === 'suspended') void context.resume();
     const oscillator = context.createOscillator(); const gain = context.createGain(); const now = context.currentTime;
@@ -198,7 +212,38 @@ class AdventureScene extends Phaser.Scene {
     oscillator.frequency.setValueAtTime(145 + Math.random() * 18, now);
     oscillator.frequency.exponentialRampToValueAtTime(68, now + .105);
     gain.gain.setValueAtTime(.105, now); gain.gain.exponentialRampToValueAtTime(.001, now + .125);
+    this.landingOscillator = oscillator;
+    oscillator.onended = () => { if (this.landingOscillator === oscillator) this.landingOscillator = undefined; };
     oscillator.connect(gain).connect(context.destination); oscillator.start(now); oscillator.stop(now + .13);
+  }
+  private stopLandingTone() { if (this.landingOscillator) { this.landingOscillator.stop(); this.landingOscillator = undefined; } }
+  private stopActiveEffect() {
+    if (!this.activeEffect) return;
+    this.activeEffect.stop(); this.activeEffect.destroy(); this.activeEffect = undefined;
+  }
+  private stopMainGameSound() {
+    this.resumeMainAfterEffect = false;
+    if (!this.mainGameSound) return;
+    this.mainGameSound.stop(); this.mainGameSound.destroy(); this.mainGameSound = undefined;
+  }
+  toggleBackgroundSound() { this.backgroundSoundEnabled = !this.backgroundSoundEnabled; if (this.mainGameSound) (this.mainGameSound as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound).setMute(!this.backgroundSoundEnabled); return this.backgroundSoundEnabled; }
+  private startMainGameSound() {
+    // A paused main track is waiting for the current artifact/fall cue to end;
+    // never recreate it during that pause or it would restart and overlap.
+    if (this.mainGameSound) return;
+    this.stopActiveEffect();
+    const sound = this.sound.add('interactionEffect', { volume: .09, loop: true, mute: !this.backgroundSoundEnabled }); this.mainGameSound = sound;
+    sound.play();
+  }
+  private playExclusiveEffect(key: 'artifactGain' | 'outEffect', volume: number) {
+    // Only the three newly added effects share one channel; established scene
+    // ambience and music remain independent.
+    this.stopActiveEffect();
+    this.resumeMainAfterEffect = Boolean(this.mainGameSound?.isPlaying);
+    if (this.resumeMainAfterEffect) this.mainGameSound?.pause();
+    const effect = this.sound.add(key, { volume }); this.activeEffect = effect;
+    effect.once('complete', () => { if (this.activeEffect === effect) this.activeEffect = undefined; effect.destroy(); if (this.resumeMainAfterEffect && this.mainGameSound) this.mainGameSound.resume(); this.resumeMainAfterEffect = false; });
+    effect.play();
   }
   private drawPrince(x: number, y: number) {
     const npc = this.add.container(x, y); const g = this.add.graphics();
@@ -231,7 +276,7 @@ class AdventureScene extends Phaser.Scene {
     else if (s.missionId === 'mission-2') { if (step === 'sanctuary') this.drawSanctuary('birds'); else if (step === 'followed-birds') this.drawSanctuary('feather'); else if (step === 'feather-collected') this.drawSanctuaryMemory(); else this.drawFinal(); }
     else if (['bedroom', 'bag-picked'].includes(step)) this.drawBedroom(step); else if (step === 'cab-booked') this.drawCabRide(); else if (step === 'cab-journey') this.drawCabJourney(); else if (step === 'restaurant') this.drawRestaurant('door'); else if (step === 'menu-opened') this.drawRestaurant('menu'); else if (step === 'soup-ordered') this.drawRestaurant('soup'); else if (step === 'soup-finished') this.drawRestaurant('spark'); else if (step === 'spark-collected') this.drawMemory(); else this.drawFinal();
     const playerY = this.seatedAtRestaurant ? 455 : this.platformerActive ? (step === 'bag-picked' ? 402 : s.missionId === 'mission-2' && step === 'followed-birds' ? 427 : s.missionId === 'mission-5' && step === 'mosquitoes-cleared' ? 420 : 470) : 510;
-    this.player = this.add.container(playerX, playerY); this.verticalVelocity = 0; if (step === 'adventure-complete') this.facing = 1; this.drawSammy(); if (step === 'cab-journey') this.player.setVisible(false); if (this.platformerActive) { this.cameras.main.setBounds(0, 0, 960, this.scale.height); this.cameras.main.startFollow(this.player, true, .12, .12, 80, 0); } if (step === 'adventure-complete') { this.startFinaleSong(); this.playFinaleArrival(); } this.controller.setInteractionAvailable(this.inInteractionRange());
+    this.player = this.add.container(playerX, playerY); this.respawning = false; this.verticalVelocity = 0; if (step === 'adventure-complete') this.facing = 1; this.drawSammy(); if (step === 'cab-journey') this.player.setVisible(false); if (this.platformerActive) { this.cameras.main.setBounds(0, 0, 960, this.scale.height); this.cameras.main.startFollow(this.player, true, .12, .12, 80, 0); } if (step === 'adventure-complete') { this.startFinaleSong(); this.playFinaleArrival(); } this.controller.setInteractionAvailable(this.inInteractionRange());
   }
   private base(title: string, sky: number) { this.add.rectangle(0, 0, this.scale.width, this.scale.height, sky).setOrigin(0); this.add.text(20, 65, title, { fontFamily: 'Playfair Display', fontSize: '21px', color: '#fff2cc' }); this.add.rectangle(0, 545, this.scale.width, 155, 0x402e48).setOrigin(0); }
   private addPlatformStar(key: string, x: number, y: number, color: string, stroke: string) {
@@ -297,6 +342,7 @@ class AdventureScene extends Phaser.Scene {
     const destinationY = this.player.y + 8;
     const star = this.add.text(fromX, fromY, '✦', { fontSize: '29px', color: '#fff2a6', stroke: '#d58d57', strokeThickness: 2 }).setOrigin(.5).setDepth(20);
     this.tweens.add({ targets: star, x: destinationX, y: destinationY, scale: .34, angle: 360, duration: 720, ease: 'Cubic.easeIn', onComplete: () => {
+      this.playExclusiveEffect('artifactGain', .55);
       star.destroy();
       const flash = this.add.circle(destinationX, destinationY, 7, 0xffe98b, .9).setDepth(20);
       const sparkles = [-13, -5, 6, 14].map(offset => this.add.text(destinationX, destinationY, '✦', { fontSize: '12px', color: '#fff6c6' }).setOrigin(.5).setDepth(20));
@@ -657,7 +703,7 @@ class AdventureScene extends Phaser.Scene {
     if (!m2 && !m3 && !m4) { this.drawRestaurant('spark', false); this.add.rectangle(this.scale.width / 2, 297, 256, 184, 0x31223d, .88).setOrigin(.5).setStrokeStyle(2, 0xf1ca7d); this.add.text(this.scale.width / 2, 237, 'Mission 1 Complete', { fontFamily: 'Playfair Display', fontSize: '24px', color: '#fff0bd' }).setOrigin(.5); this.add.text(this.scale.width / 2, 286, 'The First Spark rests safely\nin Sammy’s handbag.', { align: 'center', fontFamily: 'Playfair Display', fontSize: '18px', color: '#fff8d8', lineSpacing: 7 }).setOrigin(.5); this.add.text(this.scale.width / 2, 342, 'Next: the Bird Sanctuary\nnear the Yamuna bank', { align: 'center', fontSize: '12px', color: '#f9daa0', lineSpacing: 5 }).setOrigin(.5); this.glow(this.scale.width / 2, 500, 'begin Mission 2', 'mission2'); return; }
     this.base(m4 ? 'Mission 4 Complete' : m3 ? 'Mission 3 Complete' : 'Mission 2 Complete', m4 ? 0x24365e : m3 ? 0x5d3558 : 0x70405a); this.add.circle(280, 145, 43, 0xfff2b4); const item = m4 ? 'Lucky Pin' : m3 ? 'photograph' : 'Peacock Feather'; this.add.text(this.scale.width / 2, 255, `The ${item} rests safely\nin Sammy’s handbag.`, { align: 'center', fontFamily: 'Playfair Display', fontSize: '22px', color: '#fff8d8', lineSpacing: 8 }).setOrigin(.5); const next = m4 ? 'Machardutam Park' : m3 ? 'The bowling alley' : 'Pind Baluchi'; this.add.text(this.scale.width / 2, 345, `Next destination:\n${next}`, { align: 'center', fontSize: '13px', color: '#f9daa0', lineSpacing: 7 }).setOrigin(.5); this.glow(this.scale.width / 2, 500, m4 ? 'begin Mission 5' : m3 ? 'begin Mission 4' : 'begin Mission 3', m4 ? 'mission5' : m3 ? 'mission4' : 'mission3'); }
   private inInteractionRange() { return Boolean(this.target && Math.abs(this.player.x - this.target.x) <= this.interactionRange); }
-  interact(direct = false) { if (this.bowlingAiming) { this.releaseBowlingBall(); return; } const t = this.target; const inRange = this.inInteractionRange(); if (!t || (this.controller.isStrictInteractionMode() ? !inRange : (!direct && !inRange))) return; const s = this.controller.getState(); const act = (next: Step, change: Partial<MissionState> = {}, after?: () => void, collectMemory = false) => { const copy = interactions[t.id]; this.controller.showMessage(copy?.label ?? 'A familiar feeling', copy?.text ?? '', () => { const advance = () => { this.controller.advance(next, change); after?.(); }; if (collectMemory) this.collectMemoryStar(t.x, Math.max(130, t.y - 72), advance); else advance(); }); };
+  interact(direct = false) { if (this.bowlingAiming) { this.startMainGameSound(); this.releaseBowlingBall(); return; } const t = this.target; const inRange = this.inInteractionRange(); if (!t || (this.controller.isStrictInteractionMode() ? !inRange : (!direct && !inRange))) return; this.startMainGameSound(); const s = this.controller.getState(); const act = (next: Step, change: Partial<MissionState> = {}, after?: () => void, collectMemory = false) => { const copy = interactions[t.id]; this.controller.showMessage(copy?.label ?? 'A familiar feeling', copy?.text ?? '', () => { const advance = () => { this.controller.advance(next, change); after?.(); }; if (collectMemory) this.collectMemoryStar(t.x, Math.max(130, t.y - 72), advance); else advance(); }); };
     switch (t.id) {
       case 'handbag': act('bag-picked', { hasHandbag: true }); break;
       case 'phone': this.controller.openCabBooking(); break;
@@ -686,7 +732,7 @@ class AdventureScene extends Phaser.Scene {
       case 'mosquitoes': this.shooMosquitoes(); break;
       case 'moon': act('moon-found', { artifacts: [...s.artifacts, 'The Moon Shard'], journalEntries: [...s.journalEntries, { title: 'The Moon Shard', body: 'Under the moon at Machardutam Park, Sammy remembered exactly whom she had been searching for.' }] }, () => this.controller.showMessage('The Moon Shard', 'Moonlight gathers softly in Sammy’s handbag. Every memory now shines together.'), true); break;
       case 'final-memory': this.controller.showMessage('The final clue', 'The moonlit trail leads onward—toward a quiet castle garden.', () => this.controller.advance('castle-garden')); break;
-      case 'castle': this.controller.showMessage('Found you', 'Sammy recognizes him. He reaches out his hand, and she takes it.', () => this.controller.advance('adventure-complete')); break;
+      case 'castle': this.stopMainGameSound(); this.controller.showMessage('Found you', 'Sammy recognizes him. He reaches out his hand, and she takes it.', () => this.controller.advance('adventure-complete')); break;
     }
   }
 }

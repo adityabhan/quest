@@ -74,8 +74,8 @@ export class GameController {
   openTitle(resume = false) {
     const label = resume ? 'Resume adventure' : 'Begin adventure';
     this.modal.innerHTML = `<div class="modal"><article class="card"><p>MISSION 1 · THE FIRST SPARK</p><h1>Sammy the Adventurer</h1><p>A small journey through a familiar place—and a memory waiting to return.</p><button id="start">${label}</button>${resume ? '<button class="secondary" id="restart">Start over</button>' : ''}<p>Move with the buttons below. When an object glows, walk close and tap <b>Interact</b>.</p><p class="game-version">v0.2.0</p></article></div>`;
-    this.modal.querySelector('#start')?.addEventListener('click', () => { this.modal.innerHTML = ''; this.scene.drawWorld(); });
-    this.modal.querySelector('#restart')?.addEventListener('click', () => { resetProgress(); this.state = freshProgress(); saveProgress(this.state); this.refresh(); this.modal.innerHTML = ''; this.scene.drawWorld(); });
+    this.modal.querySelector('#start')?.addEventListener('click', () => { this.modal.innerHTML = ''; this.scene.startBackgroundSound(); this.scene.drawWorld(); });
+    this.modal.querySelector('#restart')?.addEventListener('click', () => { resetProgress(); this.state = freshProgress(); saveProgress(this.state); this.refresh(); this.modal.innerHTML = ''; this.scene.startBackgroundSound(); this.scene.drawWorld(); });
   }
   openJournal() { const entries = this.state.journalEntries.length ? this.state.journalEntries.map(e => `<div class="journal-entry"><b>${e.title}</b><br>${e.body}</div>`).join('') : '<p>Your handbag is still empty. The journey has just begun.</p>'; this.modal.innerHTML = `<div class="modal"><article class="card"><h2>Sammy’s Journal</h2>${entries}<button id="close">Close</button></article></div>`; this.modal.querySelector('#close')?.addEventListener('click', () => this.modal.innerHTML = ''); }
   openHandbag() {
@@ -121,6 +121,7 @@ class AdventureScene extends Phaser.Scene {
     this.player = this.add.container(76, 510); this.drawSammy(); this.input.on('pointerdown', () => this.interact()); this.controller.attach(this);
   }
   setMove(direction: number) { this.move = direction; }
+  startBackgroundSound() { this.startMainGameSound(); }
   jump() { if (this.platformerActive && !this.respawning && this.verticalVelocity === 0) this.verticalVelocity = -10.2; }
   transitionToWorld() {
     if (this.transitioning) return;
@@ -232,7 +233,7 @@ class AdventureScene extends Phaser.Scene {
     // never recreate it during that pause or it would restart and overlap.
     if (this.mainGameSound) return;
     this.stopActiveEffect();
-    const sound = this.sound.add('interactionEffect', { volume: .09, loop: true, mute: !this.backgroundSoundEnabled }); this.mainGameSound = sound;
+    const sound = this.sound.add('interactionEffect', { volume: .10, loop: true, mute: !this.backgroundSoundEnabled }); this.mainGameSound = sound;
     sound.play();
   }
   private playExclusiveEffect(key: 'artifactGain' | 'outEffect', volume: number) {

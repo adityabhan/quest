@@ -3,6 +3,7 @@ export const objectives: Record<Step, string> = {
   bedroom: 'A new day is waiting. Take your white handbag before leaving.',
   'bag-picked': 'Use your phone to book a cab to Masaldani.',
   'cab-booked': 'Your cab is here. Tap it to begin the journey.',
+  'cab-journey': 'On the way to Masaldani…',
   restaurant: 'Find a table inside Masaldani.',
   'menu-opened': 'Look through the menu and order yellow corn lentil soup.',
   'soup-ordered': 'Your soup has arrived. Tap it to enjoy your meal.',
